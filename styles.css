@@ -149,3 +149,57 @@ h1 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 38px; 
 @media (prefers-reduced-motion: no-preference) { .screen { -webkit-animation: in .2s ease-out; animation: in .2s ease-out; } }
 @-webkit-keyframes in { from { opacity: 0; -webkit-transform: translateY(6px); } to { opacity: 1; -webkit-transform: none; } }
 @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ---------- v2 additions ---------- */
+.wordmark { font-family: var(--display); font-size: 30px; letter-spacing: .08em; line-height: 1; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; }
+.wordmark .rec { width: 10px; height: 10px; border-radius: 50%; background: #D23A3F; box-shadow: 0 0 0 3px rgba(210,58,63,.18); }
+.hero { font-size: 46px; line-height: .95; }
+.hero em { font-style: normal; color: #1B1A16; background: var(--amber); padding: 0 6px; border-radius: 4px; }
+.link { background: none; border: none; padding: 0; color: #8A5A00; font-weight: 600; text-decoration: underline; font-size: inherit; min-height: 0; }
+
+.start { gap: 16px; }
+.routes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.routes .route { padding: 12px; gap: 8px; border-radius: 12px; height: 100%; }
+.routes .route .stripe { margin: -12px -12px 2px; height: 8px; }
+.routes .route-name { font-size: 32px; line-height: .95; }
+.route-sub { font-size: 12.5px; line-height: 1.4; flex: 1 0 auto; }
+.route-price { display: flex; flex-direction: column; gap: 2px; font-size: 11px; }
+.routes .price { font-size: 30px; }
+.go-btn { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 48px; padding: 6px 8px; border-radius: 8px; background: var(--amber); color: var(--ink); font-family: var(--display); font-size: 18px; letter-spacing: .05em; line-height: 1.05; }
+.routes .prime-card { border: 2px solid var(--ink); }
+.route:active { -webkit-transform: scale(.98); transform: scale(.98); }
+
+button.seg { background: none; border: none; padding: 6px 0; margin: -6px 0; text-align: left; min-height: 0; }
+button.seg:hover i { opacity: .8; }
+
+.recap { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; background: #F4EFE4; border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+.recap .label { width: 100%; }
+.recap .link { margin-left: auto; }
+.fits { font-family: var(--mono); font-size: 10px !important; color: #8A5A00 !important; }
+.note.warn { background: #FDECEC; border-color: #E9A3A3; }
+.note[hidden] { display: none; }
+.todo { display: flex; justify-content: space-between; align-items: center; min-height: 44px; background: none; border: none; border-bottom: 1px solid #EFE9DC; padding: 0; font-size: 15px; width: 100%; text-align: left; }
+.todo:last-child { border-bottom: 0; }
+.faq { border-bottom: 1px solid #EFE9DC; padding: 12px 0; }
+.faq:last-child { border-bottom: 0; }
+.faq summary { font-weight: 600; font-size: 15px; cursor: pointer; min-height: 24px; }
+.faq p { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.ph { width: 100%; height: 96px; border-radius: 8px; background: #2B2A26; display: flex; align-items: center; justify-content: center; text-align: center; color: #FBF8F1; font-family: var(--mono); font-size: 11px; line-height: 1.5; }
+.script { margin: 0; font-size: 15px; line-height: 1.5; background: #FBF8F1; border-radius: 8px; padding: 12px; }
+.ring.solid { width: 44px; height: 44px; border-radius: 50%; background: var(--amber); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+@media (min-width: 760px) {
+  .app { max-width: 760px; }
+  .screen { padding: 32px 40px; }
+  .hero { font-size: 64px; }
+  .routes { gap: 20px; }
+  .routes .route { padding: 20px; gap: 12px; }
+  .routes .route .stripe { margin: -20px -20px 4px; }
+  .routes .route-name { font-size: 48px; }
+  .route-sub { font-size: 15px; }
+  .routes .price { font-size: 40px; }
+  .go-btn { font-size: 24px; min-height: 56px; }
+}
+.go-btn { flex-direction: column; gap: 1px; }
+.go-btn small { font-family: var(--mono); font-size: 10px; letter-spacing: .12em; }
+@media (min-width: 760px) { .go-btn small { font-size: 12px; } }
