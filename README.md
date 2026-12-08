@@ -1,0 +1,40 @@
+# Made to Air
+
+The ad builder for local businesses. Guests pick a route (Premiere or Prime Time), work through Pre-production and Production, and pay only when they hit **Create**.
+
+## What's in v1
+
+- Route page with all prices up front.
+- Pre-production: the goal (or Dream it up for Premiere) → story and cast → storyboard.
+- Production: logo and colors → on camera → your place (with the signed release) → your voice.
+- Create: summary, what happens in post-production, pay in full or 4 payments.
+- Post-production status page.
+- Choices are saved in the guest's browser, so a refresh doesn't lose work.
+
+Not in v1 yet: real payments (Stripe), uploads to storage, accounts, emails. `config.js` has `testMode: true`, so Create skips payment.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `index.html` | The page |
+| `styles.css` | The look |
+| `app.js` | The screens and logic |
+| `config.js` | Settings: test mode and Stripe Payment Links (public links only, never secret keys) |
+
+No build step. These files are the whole site.
+
+## Deploying on Hostinger (Business Web Hosting)
+
+1. In hPanel, go to **Websites → Add website** and choose an empty PHP/HTML site. Use the free temporary domain for testing.
+2. Open the new site, then **Advanced → GIT**.
+3. Because this repository is private, generate the SSH key on that page and add it on GitHub under the repository's **Settings → Deploy keys** (read access only).
+4. Back in hPanel, enter the repository address `git@github.com:birkland-create/made-to-air.git`, branch `main`, and leave the install folder blank. Click **Create**.
+5. Click **Deploy**. Then turn on **Auto deployment**, copy the webhook URL it shows, and add it on GitHub under **Settings → Webhooks**. From then on, every push goes live.
+
+## Testing checklist
+
+- iPhone Safari, Android Chrome, desktop Chrome, Firefox and Edge.
+- Run both routes start to finish.
+- On a phone: record a shot, add photos, sign the release, hit Create.
+- Refresh mid-way and check that choices are still there.
