@@ -79,7 +79,7 @@
     };
   };
   var S = load();
-  var media = { logo: null, place: [], shots: {}, voice: null }; // object URLs, this visit only
+  var media = { logo: null, place: [], shots: {}, voice: null, warn: '' }; // this visit only
 
   function load() {
     try { var raw = localStorage.getItem(KEY); if (raw) return Object.assign(blank(), JSON.parse(raw)); } catch (e) {}
@@ -95,9 +95,33 @@
   function flow() { return FLOW[S.route]; }
   function idx() { return flow().indexOf(S.step); }
   function routeChip() { return ROUTES[S.route].toUpperCase() + ' · ' + pkg().name.toUpperCase() + ' ' + money(pkg().price); }
+  var MAX_BYTES = 250 * 1024 * 1024; // about a minute of 4K video; anything bigger is refused
+  function mb(n) { return n > 1048576 ? Math.round(n / 1048576) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  // Make a small preview image so big phone photos don't eat memory.
+  function thumb(file, size, done) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      try {
+        var r = Math.min(1, size / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * r)); c.height = Math.max(1, Math.round(img.height * r));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        done(c.toDataURL('image/jpeg', 0.8));
+      } catch (e) { done(''); }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); done(''); };
+    img.src = url;
+  }
   function pressed(b) { return ' aria-pressed="' + (b ? 'true' : 'false') + '"'; }
 
-  function go(step) { S.step = step; save(); render(); window.scrollTo(0, 0); }
+  function go(step, fromHistory) {
+    S.step = step; save(); render(); window.scrollTo(0, 0);
+    if (!fromHistory) { try { history.pushState({ step: step }, '', '#' + step); } catch (e) {} }
+  }
+  window.addEventListener('popstate', function (e) {
+    var st = (e.state && e.state.step) || (location.hash || '').slice(1) || 'start';
+    if (flow().indexOf(st) > -1) go(st, true);
+  });
   function next() { var f = flow(); go(f[Math.min(idx() + 1, f.length - 1)]); }
   function back() { var f = flow(); go(f[Math.max(idx() - 1, 0)]); }
 
@@ -302,7 +326,9 @@
 
   screens.place = function () {
     var thumbs = media.place.map(function (m) {
-      return m.type.indexOf('video') === 0 ? '<video src="' + m.url + '" muted playsinline></video>' : '<img src="' + m.url + '" alt="">';
+      if (m.thumb) return '<img src="' + m.thumb + '" alt="">';
+      var lab = m.kind === 'video' ? '▶ CLIP' + (m.size ? '<br>' + m.size : '') : (m.kind === 'loading' ? 'ADDING…' : 'PHOTO');
+      return '<div class="ph" style="display:flex;align-items:center;justify-content:center;text-align:center;color:#FBF8F1;font-family:var(--mono);font-size:11px;line-height:1.5">' + lab + '</div>';
     }).join('');
     var n = Math.max(media.place.length, S.placeCount);
     var ok = S.releaseChecked && S.releaseName.trim().length > 2;
@@ -310,7 +336,8 @@
       head('Show us your place', 'Photos or short clips of your shop, trucks and team. Your phone camera is perfect.') +
       '<div class="card"><span class="label">' + n + ' ADDED · 3 OR MORE IS BEST</span><div class="thumbs">' + thumbs +
         '<label class="drop">+ Add photos or clips<input type="file" accept="image/*,video/*" multiple data-file="place"></label></div></div>' +
-      '<div class="card"><span class="label">WHAT HELPS MOST</span><p class="small" style="margin:0">Your sign · your vehicles · your team in uniform · before and after · your neighborhood. Hold the phone sideways for clips.</p></div>' +
+      (media.warn ? '<div class="note" style="background:#FDECEC;border-color:#E9A3A3"><span aria-hidden="true">!</span><span>' + esc(media.warn) + '</span></div>' : '') +
+      '<div class="card"><span class="label">WHAT HELPS MOST</span><p class="small" style="margin:0">Your sign · your vehicles · your team in uniform · before and after · your neighborhood. Hold the phone sideways. Keep clips short: 5 to 15 seconds each. Long clips can take your phone a minute to prepare.</p></div>' +
       '<div class="card strong"><span class="label">RIGHTS & RELEASES · REQUIRED</span>' +
         '<label class="check"><input type="checkbox" data-check="releaseChecked"' + (S.releaseChecked ? ' checked' : '') + '><span>I own or have permission to use everything I upload or record: the places, logos, photos and footage. Every person shown has agreed to appear in this ad.</span></label>' +
         '<label class="field sig">Type your full name to sign<input data-in="releaseName" value="' + esc(S.releaseName) + '" autocomplete="name" placeholder="Your full name"></label>' +
@@ -400,7 +427,7 @@
       case 'addColor': S.colors.push('#888888'); save(); return render();
       case 'create': return create();
       case 'reset':
-        if (window.confirm('Start a new spot? Your current choices will be cleared.')) { S = blank(); media = { logo: null, place: [], shots: {}, voice: null }; save(); render(); window.scrollTo(0, 0); }
+        if (window.confirm('Start a new spot? Your current choices will be cleared.')) { S = blank(); media = { logo: null, place: [], shots: {}, voice: null, warn: '' }; save(); render(); window.scrollTo(0, 0); }
         return;
     }
   });
@@ -428,13 +455,23 @@
     }
     if (!t.hasAttribute('data-file') || !t.files || !t.files.length) return;
     var kind = t.getAttribute('data-file'), file = t.files[0];
-    if (kind === 'logo') { media.logo = URL.createObjectURL(file); }
-    if (kind === 'voice') { media.voice = URL.createObjectURL(file); }
-    if (kind === 'shot') { var i = t.getAttribute('data-i'); media.shots[i] = URL.createObjectURL(file); S.shots[i] = true; }
+    media.warn = '';
+    if (kind === 'logo') { thumb(file, 160, function (url) { media.logo = url; render(); }); }
+    if (kind === 'voice') { media.voice = file; }
+    if (kind === 'shot') { var i = t.getAttribute('data-i'); media.shots[i] = file; S.shots[i] = true; }
     if (kind === 'place') {
-      Array.prototype.forEach.call(t.files, function (fl) { media.place.push({ url: URL.createObjectURL(fl), type: fl.type || '' }); });
+      var files = Array.prototype.slice.call(t.files, 0, Math.max(0, 20 - media.place.length));
+      if (t.files.length > files.length) media.warn = 'Up to 20 photos and clips for now.';
+      files.forEach(function (fl) {
+        var isVid = (fl.type || '').indexOf('video') === 0 || /\.(mov|mp4|m4v|webm)$/i.test(fl.name || '');
+        if (fl.size > MAX_BYTES) { media.warn = '"' + (fl.name || 'That clip') + '" is too long. Trim it to 15 seconds or less and add it again.'; return; }
+        if (isVid) { media.place.push({ kind: 'video', size: mb(fl.size), file: fl }); return; }
+        var item = { kind: 'loading', file: fl }; media.place.push(item);
+        thumb(fl, 240, function (url) { item.thumb = url; item.kind = 'photo'; if (S.step === 'place') render(); });
+      });
       S.placeCount = media.place.length;
     }
+    t.value = '';
     save(); render();
   });
 
@@ -470,6 +507,18 @@
     if (!CFG.testMode && link) { window.location.href = link; return; }
     go('post');
   }
+
+  // Escape hatch: add ?reset=1 to the address to clear everything.
+  if (/[?&]reset=1/.test(window.location.search)) { try { localStorage.removeItem(KEY); } catch (e) {} S = blank(); }
+  window.addEventListener('error', function () {
+    if (document.getElementById('oops')) return;
+    var d = document.createElement('div'); d.id = 'oops'; d.className = 'note';
+    d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9;background:#FDECEC;border-color:#E9A3A3';
+    d.innerHTML = '<span>Something went wrong.</span><button class="btn ghost" style="margin-left:auto" id="oopsBtn">Start over</button>';
+    document.body.appendChild(d);
+    document.getElementById('oopsBtn').onclick = function () { try { localStorage.removeItem(KEY); } catch (e) {} location.href = location.pathname; };
+  });
+  try { history.replaceState({ step: S.step }, '', '#' + S.step); } catch (e) {}
 
   // Coming back from Stripe checkout: show the order.
   if (/[?&]paid=1/.test(window.location.search) && S.order) { S.step = 'post'; save(); }
