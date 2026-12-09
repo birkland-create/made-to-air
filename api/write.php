@@ -61,11 +61,10 @@ foreach (['route', 'pkg', 'business', 'industry', 'market', 'audience', 'insight
 $sensitive = !empty($in['sensitive']);
 $premiere = $f['route'] === 'premiere';
 $basic = !$premiere && $f['pkg'] === 'screentest';
-$PRIME_SHAPE = "This is PRIME TIME: the classic local commercial, made easy. The owner, their team and real customers carry it, filmed on a phone. Every spot follows this shape: "
-  . ($basic ? "open on the business itself, " : "a 5-second AI-made OPENER with one striking, simple visual hook, ")
-  . "then about 20 seconds of real footage in this order: an establishing shot of the business, the team at work, a close-up of the product or the work, and a happy customer or payoff, with the owner saying one or two short lines to camera, "
-  . ($basic ? "then the logo and call to action." : "then a 5-second AI-made CLOSER that calls back the opener, then the logo and call to action.")
-  . " Keep it grounded in the real world.";
+$PRIME_SHAPE = "This is PRIME TIME: a local commercial carried mostly by real footage the owner films on a phone: the business, the team, the work, real customers, and the owner saying a line or two to camera. "
+  . "Let the idea decide which shots to use and in what order. Don't fall back on a standard opening or a stock sequence; surprise us within the real world. "
+  . ($basic ? "No AI-made scenes: everything is real footage, ending on the logo and call to action."
+    : "It also gets up to two short AI-made moments (about 5 seconds each), placed wherever the idea needs them, often a hook and a payoff that calls back to it. Make them specific to this idea, never generic.");
 $exclude = array_slice(array_map(function ($x) { return clean($x, 80); }, is_array($body['exclude'] ?? null) ? $body['exclude'] : []), 0, 60);
 
 $brief = "BUSINESS: {$f['business']} ({$f['industry']}), market: {$f['market']}\n"
@@ -112,17 +111,21 @@ if ($task === 'ideas') {
   $wantFrames = !empty($body['frames']);
   $user = $brief . "\nCONCEPT: \"$title\" — $log\n\n"
     . "Write ONE script for this concept in the \"$style\" style ({$STYLES[$style]}). Tell this exact concept: the same scenes, characters and moments described in the logline.\n"
-    . ($premiere ? '' : $PRIME_SHAPE . " Use those scenes in that order. Mark the AI-made scenes by ending their scene heading with (AI). The OWNER speaks one or two short lines on camera; a NARRATOR (V.O.) carries the rest.\n")
+    . ($premiere ? '' : $PRIME_SHAPE . " Mark any AI-made scene by ending its scene heading with (AI). The OWNER speaks one or two short lines on camera; a NARRATOR (V.O.) carries the rest.\n")
     . "It needs TWO lengths:\n"
-    . "- s30: a full :30 broadcast script, 62-72 spoken words. It must feel like a complete story with a beginning, middle and payoff, not a list of facts.\n"
-    . "- s15: a :15 cut for TV and social, 28-34 spoken words, keeping the same hook and payoff.\n"
+    . "- s30: a full :30 broadcast script, 40-50 spoken words, never more than 55 (55 words fills every second once the logo is on screen). It must feel like a complete story with a beginning, middle and payoff, not a list of facts. Leave room to breathe.\n"
+    . "- s15: a :15 cut for TV and social, 18-24 spoken words, never more than 27, keeping the same hook and payoff.\n"
     . "Both must say the business name, land the key message, and end with the call to action exactly as given.\n" . $FORMAT
     . ($f['musts'] ? "Feature: {$f['musts']}.\n" : '')
     . ($wantFrames
-      ? "Also write \"frames\": the 6 storyboard shots for this concept. Each is one short line of what we SEE, starting with a shot size (WIDE, MEDIUM or CLOSE-UP). "
-        . ($premiere ? "Frame 3 shows the business arriving or stepping in. Frame 6 is the end card with the logo and call to action.\n"
-          : "Frame 1 is the " . ($basic ? "opening shot of the business" : "AI opener") . ", frame 2 the establishing shot of the business, frame 3 the team at work, frame 4 the close-up detail, frame 5 the happy customer or payoff, frame 6 " . ($basic ? "the logo and call to action" : "the AI closer calling back the opener, ending on the logo and call to action") . ".\n")
-        . 'Return: {"frames":["","","","","",""],"script":{"style":"' . $style . '","s30":"","s15":""}}'
+      ? ($premiere
+        ? "Also write \"frames\": the 6 storyboard shots for this concept. Each is one short line of what we SEE, starting with a shot size (WIDE, MEDIUM or CLOSE-UP). Frame 3 shows the business arriving or stepping in. Frame 6 is the end card with the logo and call to action.\n"
+          . 'Return: {"frames":["","","","","",""],"script":{"style":"' . $style . '","s30":"","s15":""}}'
+        : "Also write \"frames\": the 6 storyboard shots for this script, in the order the idea needs. Each has: \"shot\" (one short line of what we SEE, starting with WIDE, MEDIUM or CLOSE-UP), "
+          . "\"by\" (\"film\" if the owner films it on a phone, " . ($basic ? "" : "\"ai\" if it's one of the AI-made moments, ") . "\"card\" for the logo and call-to-action end card), "
+          . "and \"how\" (for film shots only: one friendly sentence telling a non-filmmaker how to get it, e.g. where to stand, phone sideways, prop the phone and use the 10-second timer, or ask someone to hold it). "
+          . "Frame 6 is the card. Use 3 or 4 film shots" . ($basic ? " and no AI shots" : " and 1 or 2 AI shots") . ". Film shots must be things a business owner can really film in a few minutes.\n"
+          . 'Return: {"frames":[{"shot":"","by":"film","how":""}],"script":{"style":"' . $style . '","s30":"","s15":""}}')
       : 'Return: {"script":{"style":"' . $style . '","s30":"","s15":""}}');
   $maxTokens = 3000;
 } elseif ($task === 'rewrite') {
@@ -134,7 +137,7 @@ if ($task === 'ideas') {
   $user = $brief . "\nCONCEPT: \"$title\" — $log\n\nCURRENT :30 SCRIPT:\n$s30\n\nCURRENT :15 SCRIPT:\n$s15\n\n"
     . "THE OWNER'S NOTE: \"$note\"\n\n"
     . "Rewrite both scripts to follow the owner's note. Keep the same concept. Keep what already works; change what the note asks for.\n"
-    . "- s30: 62-72 spoken words (fewer only if the note asks for shorter). s15: 28-34 spoken words.\n"
+    . "- s30: 40-50 spoken words; if the note asks to add more (for example a list of perks a manufacturer requires), go up to 55 at most. s15: 18-24 spoken words, never more than 27.\n"
     . "Both must say the business name and end with the call to action exactly as given. Keep the same screenplay layout.\n" . $FORMAT
     . "If the note asks for something you were told never to do (famous characters, invented claims), follow the spirit of the note without breaking those rules.\n"
     . 'Return: {"s30":"","s15":""}';

@@ -24,7 +24,7 @@
 
   var CFG = window.MTA_CONFIG || { testMode: true, paymentLinks: {}, claimed: [] };
   var KEY = 'mta.v5', CLAIMS_KEY = 'mta.claims';
-  var WPS = 2.5; // spoken words per second for timing estimates
+  var WPS = 2.0; // spoken words per second for timing estimates
 
   var PACKAGES = {
     screentest: { name: 'Screen Test', price: 99, installment: null, rounds: 1, rewrites: 1, length: 30,
@@ -422,6 +422,13 @@
     var n = secs(t), tgt = target || pkg().length, c = n <= tgt ? 'ok' : (n <= tgt + 4 ? 'near' : 'over');
     return '<span class="time ' + c + '">≈ ' + n + 's' + (c === 'over' ? ' · too long for :' + tgt : '') + '</span>';
   }
+  // Word guide: about 55 spoken words fills every second of a :30 once the logo is on screen.
+  function wordGuide(t, len) {
+    var n = words(t), max = len === 15 ? 27 : 55, packed = len === 15 ? 25 : 51, aim = len === 15 ? 'about 22' : 'about 45';
+    if (n > max) return '<span class="timing over">Too long for a :' + len + ' (' + n + ' words). Aim for ' + aim + ', ' + max + ' at most, so it doesn\'t get rushed or cut.</span>';
+    if (n >= packed) return '<span class="timing near">Packed (' + n + ' words). ' + (len === 30 ? 'About 55 words fills every second of a :30 once your logo is on screen. That\'s fine when you must list every perk, like a co-op ad for a dealer or HVAC brand, but fewer words usually land harder.' : 'A :15 this full will feel rushed. Fewer words usually land harder.') + '</span>';
+    return '<span class="small">' + n + ' spoken words · good pace for a :' + len + '</span>';
+  }
   function fitWarning(text) {
     if (!text) return '';
     var f = text.match(FAMOUS);
@@ -480,12 +487,12 @@
 
   // ---------- what's still needed ----------
   function missing() {
-    var m = [], shots = Object.keys(S.shotsDone).length;
+    var m = [], shots = shotsFilmed(), need = shotsNeeded();
     if (strategyGaps().length) m.push(['strategy', 'Finish your strategy: ' + strategyGaps().join(', ')]);
     if (!S.ctaDetail.trim()) m.push(['strategy', 'Where viewers should go']);
     if (!S.selected) m.push(['creative', prem() ? 'Choose your big idea and script' : 'Choose your story and script']);
     if (!S.logoDone) m.push(['logo', 'Upload your logo']);
-    if (shots < 4) m.push(['locations', 'Location shots (' + shots + ' of 4)']);
+    if (shots < need) m.push(['locations', 'Location shots (' + shots + ' of ' + need + ')']);
     if (!(S.releaseChecked && S.releaseName.trim().length > 2)) m.push(['locations', 'Sign the release']);
     if (!S.music) m.push([sndStep('music'), 'Pick your music']);
     if (!S.voice) m.push([sndStep('voiceover'), 'Choose your voiceover']);
@@ -511,7 +518,7 @@
       case 'creative': return !!S.selected;
       case 'board': return !!S.locks.pre;
       case 'logo': return !!S.logoDone;
-      case 'locations': return Object.keys(S.shotsDone).length >= 4 && S.releaseChecked && S.releaseName.trim().length > 2;
+      case 'locations': return shotsFilmed() >= shotsNeeded() && S.releaseChecked && S.releaseName.trim().length > 2;
       case 'camera': return Object.keys(S.takes).length >= 4 || !!S.locks.prod;
       case 'music': return !!S.music;
       case 'voiceover': return !!S.voice;
@@ -540,7 +547,7 @@
       case 'direction': return 'Pick a tone first.';
       case 'creative': return S.story !== -1 || S.idea ? 'Choose a script to finish this step.' : 'Choose a ' + (prem() ? 'concept' : 'story') + ', then a script.';
       case 'logo': return 'Upload your logo first.';
-      case 'locations': var n = Object.keys(S.shotsDone).length; return n < 4 ? 'Film or upload all four shots (' + n + ' of 4 so far).' : 'Sign the release to finish this step.';
+      case 'locations': var n = shotsFilmed(), nd = shotsNeeded(); return n < nd ? 'Film or upload every shot (' + n + ' of ' + nd + ' so far).' : 'Sign the release to finish this step.';
       case 'music': return 'Pick your music first.';
       case 'voiceover': case 'sound': return 'Pick your music and voice first.';
       case 'versions': return 'Tick each file first, so you know everything you\'re getting.';
@@ -622,8 +629,12 @@
     return aiPost({ task: 'scripts', style: style, frames: !!frames, concept: { title: c[0], logline: c[1] }, inputs: aiInputs() }).then(function (d) {
       var x = d && d.script;
       if (!x || typeof x.s30 !== 'string' || typeof x.s15 !== 'string' || !x.s30.trim()) throw new Error('bad');
-      var fr = (d.frames || []).filter(function (f) { return typeof f === 'string' && f.trim(); }).map(function (f) { return f.trim().slice(0, 240); });
+      var raw = d.frames || [], fr = raw.map(function (f) { return String(typeof f === 'string' ? f : (f && f.shot) || '').trim().slice(0, 240); }).filter(Boolean);
       if (fr.length === 6) { S.aiFrames = S.aiFrames || {}; S.aiFrames[c[0]] = fr; }
+      if (fr.length === 6 && raw.every(function (f) { return f && typeof f === 'object'; })) {
+        S.aiShots = S.aiShots || {};
+        S.aiShots[c[0]] = raw.map(function (f, k) { var by = ['film', 'ai', 'card'].indexOf(f.by) > -1 ? f.by : 'film'; return { shot: fr[k], by: k === 5 ? 'card' : by, how: String(f.how || '').trim().slice(0, 240) }; });
+      }
       return [style, x.s30.trim(), x.s15.trim()];
     }).catch(function () { return tries > 0 ? aiOneScript(c, style, frames, tries - 1) : null; });
   }
@@ -994,9 +1005,9 @@
       body = '<div class="selected"><span class="label">' + (S.locks.pre ? 'LOCKED IN' : 'SELECTED') + '</span><b>' + esc(c[0]) + ' · ' + esc(st[0]) + '</b></div>' +
         '<div class="story picked"><span>' + esc(c[1]) + '</span>' +
         '<div class="script-sel"><div class="row"><span class="label">:30 · TV AND RADIO</span><span id="t30">' + timeChip(spoken(txt), 30) + '</span></div>' +
-        (UI.editScript ? '<textarea class="script-edit" rows="12" data-in="scriptText">' + esc(txt) + '</textarea>' : renderScript(txt)) + '</div>' +
+        (UI.editScript ? '<textarea class="script-edit" rows="12" data-in="scriptText">' + esc(txt) + '</textarea>' : renderScript(txt)) + '<div id="w30">' + wordGuide(spoken(txt), 30) + '</div></div>' +
         '<div class="script-sel"><div class="row"><span class="label">:15 · TV AND SOCIAL</span><span id="t15">' + timeChip(spoken(t15), 15) + '</span></div>' +
-        (UI.editScript ? '<textarea class="script-edit" rows="8" data-in="scriptText15">' + esc(t15) + '</textarea><p class="small" style="margin:0">Keep the layout: scene lines start with INT. or EXT., and each speaker\'s name goes in CAPS on its own line above their words.</p><button class="pick-btn" data-a="doneEdit">Done editing</button>' : renderScript(t15)) + '</div>' +
+        (UI.editScript ? '<textarea class="script-edit" rows="8" data-in="scriptText15">' + esc(t15) + '</textarea><p class="small" style="margin:0">Keep the layout: scene lines start with INT. or EXT., and each speaker\'s name goes in CAPS on its own line above their words.</p><button class="pick-btn" data-a="doneEdit">Done editing</button>' : renderScript(t15)) + '<div id="w15">' + wordGuide(spoken(t15), 15) + '</div></div>' +
         (UI.editScript ? '' : (UI.tweakOpen || UI.rewriting ? tweakPanel() : '<div class="row" style="justify-content:flex-start;gap:8px"><button class="pick-btn" data-a="editScript">Edit</button><button class="pick-btn" data-a="openTweak">Tweak</button></div>')) + '</div>' +
         '<button class="back-link" data-a="unselect">‹ Back to scripts</button>';
     } else if (c) {
@@ -1113,43 +1124,51 @@
       '</section>' + foot('NEXT IN PRODUCTION', 'Film locations', 'Next');
   };
 
-  // The shots YOU FILM: [title, framing, tip, frame size, guide on the camera, how-to]
-  function locationShots() {
+  // The shot plan comes from the script the guest chose: which shots, in what order, filmed or AI-made.
+  // Template stories (no AI shot plan) fall back to a simple four-shot list.
+  var SIZE_GUIDE = { wide: 'Keep the whole scene in the box', medium: 'People from the waist up', close: 'Fill the box with it' };
+  function sizeOf(t) { var m = String(t).match(/^\s*(WIDE|MEDIUM|CLOSE[- ]?UP)\b\s*[:.\-–—]*\s*/i); return m ? [m[1].toUpperCase().replace(' ', '-').replace('CLOSEUP', 'CLOSE-UP'), String(t).slice(m[0].length)] : ['', String(t)]; }
+  function shotPlan() {
+    var c = concept(), sh = c && S.aiShots && S.aiShots[c[0]];
+    if (sh) return sh.map(function (f, i) { var sz = sizeOf(f.shot); return { i: i, by: f.by === 'ai' && S.pkg === 'screentest' ? 'film' : f.by, size: sz[0], title: sz[1].charAt(0).toUpperCase() + sz[1].slice(1), text: '', how: f.how }; });
+    var fr = boardFrames();
     return [
-      ['Establishing shot', 'WIDE · sideways · from across the street', 'Your building, sign or entrance. This is your "' + biz() + ' arrives" moment.', 'wide', 'Sign or door in the middle',
-        'Prop the phone on a car roof, mailbox or bench across the street, start the 10-second timer and step out of the way. Or hand it to a helper.'],
-      ['Your team at work', 'MEDIUM · sideways · natural light', 'Hands busy, faces relaxed. Real work beats posing.' + (S.musts.indexOf('Our team') > -1 ? ' You asked for your team, so this one matters.' : ''), 'medium', 'Hands and faces in the box',
-        'Stand about six feet back. Ask them to keep working and ignore you.'],
-      ['The detail', 'CLOSE-UP · fill the frame', 'Tools, product, or the finished job, up close.', 'close', 'Fill the box with it',
-        'Get close, hold still, and let your hands do the moving. Near a window is best.'],
-      ['The payoff', 'WIDE or MEDIUM · smiles', 'A happy customer, or a before-and-after. Makes viewers feel ' + feeling() + '.', 'medium', 'Smiling face here',
-        'A customer who loves you, a handshake, or the finished job. Ask permission first.']
+      { i: 0, by: 'ai', size: '', title: 'The opener', text: 'The attention-grabbing first few seconds, made by AI from your idea.', frame: fr && fr[0] },
+      { i: 1, by: 'film', size: 'WIDE', title: 'Your place', text: 'Your building, sign or entrance.', how: 'Prop the phone across the street, start the 10-second timer and step out of the way. Or hand it to a helper.' },
+      { i: 2, by: 'film', size: 'MEDIUM', title: 'Your team at work', text: 'Hands busy, faces relaxed. Real work beats posing.', how: 'Stand about six feet back. Ask them to keep working and ignore you.' },
+      { i: 3, by: 'film', size: 'CLOSE-UP', title: 'The detail', text: 'Tools, product, or the finished job, up close.', how: 'Get close, hold still, and let your hands do the moving. Near a window is best.' },
+      { i: 4, by: 'film', size: 'MEDIUM', title: 'The payoff', text: 'A happy customer, or a before-and-after.', how: 'A customer who loves you, a handshake, or the finished job. Ask permission first.' },
+      { i: 5, by: 'ai', size: '', title: 'The closer', text: 'Calls back the opener, then lands your logo and call to action.', frame: fr && fr[5] }
     ];
   }
+  function filmRows() { return shotPlan().filter(function (r) { return r.by === 'film'; }); }
+  function shotsNeeded() { return filmRows().length; }
+  function shotsFilmed() { return filmRows().filter(function (r) { return S.shotsDone[r.i]; }).length; }
   function boardFrames() { var c = concept(); return (c && S.aiFrames && S.aiFrames[c[0]]) || null; }
-  function aiRow(title, text, frame, locked) {
-    return '<div class="loc ai' + (locked ? ' locked' : '') + '"><div class="loc-tile"><div class="ph ai-ph">' + (locked ? 'ON-AIR' : 'AI') + '</div></div><div class="loc-body"><span class="label">' + (locked ? 'INCLUDED WITH ON-AIR' : 'AI MAKES THIS · NOTHING TO FILM') + '</span><b>' + esc(title) + '</b><span class="small">' + esc(text) + '</span>' +
+  function aiRow(title, text, frame, locked, tile, label) {
+    return '<div class="loc ai' + (locked ? ' locked' : '') + '"><div class="loc-tile"><div class="ph ai-ph">' + (locked ? 'ON-AIR' : (tile || 'AI')) + '</div></div><div class="loc-body"><span class="label">' + (locked ? 'INCLUDED WITH ON-AIR' : (label || 'AI MAKES THIS · NOTHING TO FILM')) + '</span><b>' + esc(title) + '</b>' + (text ? '<span class="small">' + esc(text) + '</span>' : '') +
       (frame ? '<span class="frame-line">From your storyboard: ' + esc(frame) + '</span>' : '') +
-      (locked ? '<button class="link" data-a="set" data-f="pkg" data-v="onair">Add the AI opener and closer with On-Air</button>' : '') + '</div></div>';
+      (locked ? '<button class="link" data-a="set" data-f="pkg" data-v="onair">Add AI-made moments with On-Air</button>' : '') + '</div></div>';
   }
   screens.locations = function () {
-    var shots = locationShots(), done = 0, fr = boardFrames(), basic = S.pkg === 'screentest';
+    var plan = shotPlan(), basic = S.pkg === 'screentest', n = 0, cta = S.ctaDetail.trim() ? ctaLine().replace(/\.$/, '') : 'your call to action';
     if (!S.shotNotes) S.shotNotes = {};
-    var rows = shots.map(function (s, i) {
-      var m = media.shots[i], has = !!S.shotsDone[i]; if (has) done++;
-      var tile = m && m.thumb ? '<img src="' + m.thumb + '" alt="">' : '<div class="ph">' + (has ? (m && m.kind === 'video' ? '▶ CLIP' : 'ADDED ✓') : 'SHOT ' + (i + 1)) + '</div>';
-      return '<div class="loc' + (has ? ' ok' : '') + '"><div class="loc-tile">' + tile + '</div><div class="loc-body"><span class="label">YOU FILM · ' + esc(s[1]) + '</span><b>' + esc(s[0]) + '</b><span class="small">' + esc(s[2]) + '</span>' +
-        (fr && fr[i + 1] ? '<span class="frame-line">From your storyboard: ' + esc(fr[i + 1]) + '</span>' : '') +
-        '<span class="howto">' + esc(s[5]) + '</span>' +
+    var rows = plan.map(function (r) {
+      if (r.by === 'card') return aiRow('End card', 'Your logo and "' + cta + '".', '', false, 'LOGO', 'WE MAKE THIS · NOTHING TO FILM');
+      if (r.by === 'ai') return aiRow(r.title, r.text, r.frame, basic);
+      n++;
+      var i = r.i, m = media.shots[i], has = !!S.shotsDone[i];
+      var tile = m && m.thumb ? '<img src="' + m.thumb + '" alt="">' : '<div class="ph">' + (has ? (m && m.kind === 'video' ? '▶ CLIP' : 'ADDED ✓') : 'SHOT ' + n) + '</div>';
+      return '<div class="loc' + (has ? ' ok' : '') + '"><div class="loc-tile">' + tile + '</div><div class="loc-body"><span class="label">YOU FILM' + (r.size ? ' · ' + esc(r.size) : '') + ' · PHONE SIDEWAYS</span><b>' + esc(r.title) + '</b>' + (r.text ? '<span class="small">' + esc(r.text) + '</span>' : '') +
+        (r.how ? '<span class="howto">' + esc(r.how) + '</span>' : '') +
         (UI.shotErr && UI.shotErr[i] ? '<span class="timing over">' + esc(UI.shotErr[i]) + '</span>' : S.shotNotes[i] ? '<span class="timing near">' + esc(S.shotNotes[i]) + '</span>' : '') +
         '<div class="shot-btns"><button class="btn small-btn" data-a="filmShot" data-v="' + i + '">' + (has ? 'Film again' : 'Film it') + '</button>' +
         '<label class="link">' + (has ? 'or replace from camera roll' : 'or upload') + '<input type="file" class="hidden-file" accept="image/*,video/*" data-file="shot" data-i="' + i + '"></label></div></div></div>';
     }).join('');
-    var opener = aiRow('The opener', 'The attention-grabbing first few seconds, made by AI from your idea.', fr && fr[0], basic);
-    var closer = aiRow('The closer', 'Calls back the opener, then lands your logo and "' + (S.ctaDetail.trim() ? ctaLine().replace(/\.$/, '') : 'your call to action') + '".', fr && fr[5], basic);
+    var upsell = basic && S.aiShots && concept() && S.aiShots[concept()[0]] ? aiRow('AI-made moments', 'Two short AI scenes that make your spot stand out.', '', true) : '';
     return '<section class="' + cls() + '">' + top(routeChip()) + stage('prod', 1) +
-      head('Film locations', 'Your shot list, built from your storyboard. You film four short shots, about 5 seconds each, phone sideways. We clean them up: steadier, sharper and color-matched.') +
-      '<div class="shotlist"><span class="label">' + done + ' OF ' + shots.length + ' SHOTS FILMED</span>' + opener + rows + closer + '</div>' +
+      head('Film locations', 'Your shot list, written from your script. You film ' + shotsNeeded() + ' short shots, about 5 seconds each, phone sideways. We clean them up: steadier, sharper and color-matched.') +
+      '<div class="shotlist"><span class="label">' + shotsFilmed() + ' OF ' + shotsNeeded() + ' SHOTS FILMED</span>' + upsell + rows + '</div>' +
       '<div class="card"><span class="label">EXTRA FOOTAGE · OPTIONAL</span><label class="drop">' + (S.extras ? S.extras + ' added · add more' : '+ Add more photos or clips') + '<input type="file" accept="image/*,video/*" multiple data-file="extra"></label></div>' +
       (media.warn ? warnBox('', media.warn) : '') +
       '<div class="card strong"><span class="label">RIGHTS & RELEASES · NEEDED BEFORE WE GENERATE</span>' +
@@ -1463,8 +1482,9 @@
     });
   }
   function filmShot(i) {
-    var s = locationShots()[i];
-    openRecorder({ kind: 'video', shot: true, cam: 'environment', frame: s[3], guide: s[4], title: 'SHOT ' + (i + 1) + ' · ' + s[0].toUpperCase(), direction: s[1], line: s[2], est: 5, tip: s[5], max: 6,
+    var rows = filmRows(), k = 0, r = rows.filter(function (x, j) { if (x.i === i) k = j; return x.i === i; })[0]; if (!r) return;
+    var fsz = /WIDE/.test(r.size) ? 'wide' : /CLOSE/.test(r.size) ? 'close' : 'medium';
+    openRecorder({ kind: 'video', shot: true, cam: 'environment', frame: fsz, guide: SIZE_GUIDE[fsz], title: 'SHOT ' + (k + 1) + (r.size ? ' · ' + r.size : ''), direction: (r.size || 'Your shot') + ' · phone sideways', line: r.title, est: 5, tip: r.how || 'Hold still and let the action happen.', max: 6,
       onKeep: function (blob, d, note) { media.shots[i] = { kind: 'video', file: blob }; S.shotsDone[i] = true; if (UI.shotErr) UI.shotErr[i] = ''; if (!S.shotNotes) S.shotNotes = {}; S.shotNotes[i] = note || ''; media.warn = ''; save(); render(); } });
   }
   function recordVoice() {
@@ -1493,8 +1513,8 @@
       if (f === 'releaseName' && t.value.trim() && !S.releaseDate) S.releaseDate = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
       if (f === 'wish') { var b = document.getElementById('wishWarn'), w = fitWarning(t.value); if (b) { b.hidden = !w; b.lastChild.textContent = w; } }
       if (f === 'ctaDetail') { var cb = document.getElementById('ctaWarn'), cw = ctaWarning(); if (cb) { cb.hidden = !cw; cb.lastChild.textContent = cw; } }
-      if (f === 'scriptText') { var st = document.getElementById('t30'); if (st) st.innerHTML = timeChip(spoken(t.value), 30); }
-      if (f === 'scriptText15') { var s15 = document.getElementById('t15'); if (s15) s15.innerHTML = timeChip(spoken(t.value), 15); }
+      if (f === 'scriptText') { var st = document.getElementById('t30'), w3 = document.getElementById('w30'); if (st) st.innerHTML = timeChip(spoken(t.value), 30); if (w3) w3.innerHTML = wordGuide(spoken(t.value), 30); }
+      if (f === 'scriptText15') { var s15 = document.getElementById('t15'), w1 = document.getElementById('w15'); if (s15) s15.innerHTML = timeChip(spoken(t.value), 15); if (w1) w1.innerHTML = wordGuide(spoken(t.value), 15); }
       if (['message', 'business', 'ctaDetail', 'insight'].indexOf(f) > -1 && !S.locks.pre) S.board = null;
       save(); return;
     }
