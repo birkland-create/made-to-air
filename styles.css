@@ -550,3 +550,12 @@ details.alt span { display: block; margin-top: 6px; line-height: 1.45; }
 .tweaked .link { align-self: flex-start; padding: 0; }
 .loc-body .say { font-size: 17px; font-style: italic; }
 .theme-premiere .tweaked { background: #22301F; color: #E8E1D2; }
+
+/* Selected music or narrator gets a gold outline */
+.voice[aria-pressed="true"] { box-shadow: 0 0 0 2px #F2B33D; border-radius: 10px; border-bottom-color: transparent; padding-left: 8px; padding-right: 8px; }
+/* Upright (social) framing and rotate hint */
+.mini-frame.vert { width: 72px; height: 128px; }
+.rec-ov.shot.vert .rotate-hint { display: none; }
+@media (orientation: portrait) { .rec-ov.shot.vert .rotate-hint { display: none; } }
+@media (orientation: landscape) { .rec-ov.shot.vert .rotate-hint { display: block; } }
+.takes { display: flex; gap: 12px; flex-wrap: wrap; font-family: var(--mono); font-size: 11px; letter-spacing: .04em; color: #2C7A47; }

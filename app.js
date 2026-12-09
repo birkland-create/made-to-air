@@ -35,6 +35,10 @@
       formats: ['TV :30', 'TV :15', 'Vertical for TikTok, Reels and Shorts', 'Square for Facebook and Instagram', 'Widescreen for YouTube', 'Spanish version', 'Audio-only for radio and streaming'] }
   };
   var ROUTES = { prime: 'Prime Time', premiere: 'Premiere' };
+  var RUNS = [['tv', 'TV and YouTube'], ['social', 'Social: Reels, TikTok, Shorts'], ['both', 'Both']];
+  // Versions guests can pick. Each package includes a number of them; more, and a Spanish version, are add-ons.
+  var FORMATS = [['tv30', 'TV :30', 'tv'], ['tv15', 'TV :15', 'tv'], ['vert', 'Vertical for TikTok, Reels and Shorts', 'social'], ['square', 'Square for Facebook and Instagram', 'social'], ['yt', 'Widescreen for YouTube', 'tv'], ['radio', 'Audio-only for radio and streaming', 'tv']];
+  var INCLUDED = { screentest: 1, onair: 4, directors: 6 };
 
   var FLOW = ['start', 'strategy', 'direction', 'creative', 'logo', 'board', 'locations', 'camera', 'music', 'voiceover', 'sound', 'versions', 'pay', 'final', 'done'];
   var PHASES = {
@@ -123,7 +127,7 @@
       locks: {}, board: null,
       colors: ['#1F3B5C', '#E07A2E', '#F4EFE6'], logoDone: false,
       shotsDone: {}, takes: {}, extras: 0,
-      releaseChecked: false, releaseName: '', releaseDate: '',
+      runs: '', releaseChecked: false, releaseName: '', releaseDate: '',
       music: '', voice: '', voiceSecs: 0,
       tOpen: '', tLine: '', tCta: '', tFine: '', logoSpot: 'end',
       lead: 'tv', payPlan: 'full', order: null, confirm: {}, generated: false, prevStep: 'start'
@@ -302,6 +306,7 @@
     if (!S.market.trim()) g.push(prem() ? 'Your market' : 'Your town');
     if (!S.audience.length) g.push('Who it\'s for');
     if (!S.goal) g.push('The goal');
+    if (!S.runs) g.push('Where it will run');
     if (!S.message.trim()) g.push(prem() ? 'Your message' : 'What makes you different');
     return g;
   }
@@ -550,7 +555,7 @@
     if (!(S.releaseChecked && S.releaseName.trim().length > 2)) m.push(['locations', 'Sign the release']);
     if (!S.music) m.push([sndStep('music'), 'Pick your music']);
     if (!S.voice) m.push([sndStep('voiceover'), 'Choose your voiceover']);
-    if (!allTicked()) m.push(['versions', 'Tick each of your files']);
+    if (!allTicked()) m.push(['versions', 'Pick at least one version']);
     return m;
   }
 
@@ -604,7 +609,7 @@
       case 'locations': var n = shotsFilmed(), nd = shotsNeeded(); return n < nd ? 'Film or upload every shot (' + n + ' of ' + nd + ' so far).' : 'Sign the release to finish this step.';
       case 'music': return 'Pick your music first.';
       case 'voiceover': case 'sound': return 'Pick your music and voice first.';
-      case 'versions': return 'Tick each file first, so you know everything you\'re getting.';
+      case 'versions': return 'Pick at least one version.';
     }
     return '';
   }
@@ -876,7 +881,7 @@
   }
   function openRecorder(o) {
     stopAudio(); closeRecorder();
-    var el = document.createElement('div'); el.className = 'rec-ov ' + o.kind + (o.cam === 'environment' ? ' back' : '') + (o.shot ? ' shot' : ''); el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    var el = document.createElement('div'); el.className = 'rec-ov ' + o.kind + (o.cam === 'environment' ? ' back' : '') + (o.shot ? ' shot' : '') + (o.vert ? ' vert' : ''); el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
     document.body.appendChild(el); document.body.classList.add('noscroll');
     REC = { o: o, el: el, stream: null, mr: null, chunks: [], blob: null, url: null, timers: [], phase: 'ask', left: 0, dur: 0 };
     el.addEventListener('click', recClick);
@@ -932,7 +937,7 @@
     var prompter = r.helper
       ? '<div class="prompter"><span class="dir">FOR YOUR HELPER</span><p class="line">Hold the phone sideways at chest height. Keep it still. Tap the red button, and we stop on our own.</p></div>'
       : '<div class="prompter"><span class="dir">' + esc(o.direction) + '</span><p class="line">' + esc(o.line) + '</p><span class="est">' + (o.shot ? 'We record ' + o.est + ' seconds, then stop on our own' : 'Aim for about ' + o.est + ' seconds') + '</span></div>';
-    var ghost = o.shot ? '<div class="fguide ' + (o.frame || 'medium') + '" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i><span class="gbox"><b>' + esc(o.guide || '') + '</b></span></div><div class="rotate-hint" aria-hidden="true"><svg viewBox="0 0 64 64" width="72" height="72"><rect class="ph-icon" x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="#F2B33D" stroke-width="3"/><circle cx="32" cy="46" r="1.8" fill="#F2B33D"/><path d="M50 22a20 20 0 0 1 4 12" fill="none" stroke="#FBF8F1" stroke-width="2.5" stroke-linecap="round"/><path d="M55.5 30l-1.5 5-4.5-2.5" fill="none" stroke="#FBF8F1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Turn your phone sideways</span></div>' : '';
+    var ghost = o.shot ? '<div class="fguide ' + (o.frame || 'medium') + '" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i><span class="gbox"><b>' + esc(o.guide || '') + '</b></span></div><div class="rotate-hint" aria-hidden="true"><svg viewBox="0 0 64 64" width="72" height="72"><rect class="ph-icon" x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="#F2B33D" stroke-width="3"/><circle cx="32" cy="46" r="1.8" fill="#F2B33D"/><path d="M50 22a20 20 0 0 1 4 12" fill="none" stroke="#FBF8F1" stroke-width="2.5" stroke-linecap="round"/><path d="M55.5 30l-1.5 5-4.5-2.5" fill="none" stroke="#FBF8F1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>' + (o.vert ? 'Turn your phone upright' : 'Turn your phone sideways') + '</span></div>' : '';
     var body = '';
     if (r.phase === 'ask') body = '<div class="rec-center"><p>' + (o.kind === 'video' ? 'Allow the camera and microphone so we can roll.' : 'Allow the microphone so we can record.') + '</p></div>';
     if (live) {
@@ -1031,6 +1036,7 @@
       '<div class="card"><span class="label">THE GOAL</span>' + opts('goal', GOALS) + '</div>' +
       '<div class="card"><span class="label">WHO IS IT FOR?</span>' + opts('audience', AUDIENCES, true) + '</div>' +
       '<div class="card"><span class="label">WHAT MAKES YOU DIFFERENT?</span>' + field('One line. This goes in your script.', 'message', 'We show up fast, day or night, with upfront pricing.', 2) + '</div>' +
+'<div class="card"><span class="label">WHERE WILL IT RUN?</span>' + opts('runs', RUNS) + '<p class="small" style="margin:0">This decides how you hold your phone when you film: sideways for TV, upright for social.</p></div>' +
       '<div class="card"><span class="label">WHERE SHOULD THEY GO?</span>' + opts('action', ACTIONS) +
         '<label class="field">' + esc(cf[0]) + '<input type="text" data-in="ctaDetail" value="' + esc(S.ctaDetail) + '" placeholder="' + esc(cf[1]) + '" inputmode="' + cf[2] + '" autocomplete="off"></label>' +
         '<p class="small" style="margin:0">This goes on screen exactly as you type it.</p>' + warnBox('ctaWarn', ctaWarning()) + '</div>' +
@@ -1048,6 +1054,7 @@
       '<div class="card"><span class="label">THE GOAL</span>' + opts('goal', GOALS) + '</div>' +
       '<div class="card"><span class="label">YOUR MESSAGE</span>' + field('The one thing they should remember', 'message', 'We show up fast, day or night, with upfront pricing.', 2) +
         '<span class="field" style="margin-top:4px">How should they feel afterward?</span>' + opts('feeling', FEELINGS) + '</div>' +
+'<div class="card"><span class="label">WHERE WILL IT RUN?</span>' + opts('runs', RUNS) + '<p class="small" style="margin:0">This decides how you hold your phone when you film: sideways for TV, upright for social.</p></div>' +
       '<div class="card"><span class="label">CALL TO ACTION</span>' + opts('action', ACTIONS) +
         '<label class="field">' + esc(cf[0]) + '<input type="text" data-in="ctaDetail" value="' + esc(S.ctaDetail) + '" placeholder="' + esc(cf[1]) + '" inputmode="' + cf[2] + '" autocomplete="off"></label>' +
         '<p class="small" style="margin:0">This goes on screen exactly as you type it, so use the real thing.</p>' + warnBox('ctaWarn', ctaWarning()) + '</div>' +
@@ -1237,9 +1244,12 @@
       { i: 5, by: 'ai', size: '', title: 'The closer', text: 'Calls back the opener, then lands your logo and call to action.', frame: fr && fr[5] }
     ];
   }
+  function orient() { return S.runs === 'social' ? 'vert' : S.runs === 'both' ? 'both' : 'land'; }
+  function holdLabel() { return { vert: 'PHONE UPRIGHT', both: 'SIDEWAYS + UPRIGHT', land: 'PHONE SIDEWAYS' }[orient()]; }
+  function shotFull(i) { return !!S.shotsDone[i] && (orient() !== 'both' || !!(S.shotsDoneV || {})[i]); }
   function filmRows() { return shotPlan().filter(function (r) { return r.by === 'film'; }); }
   function shotsNeeded() { return filmRows().length; }
-  function shotsFilmed() { return filmRows().filter(function (r) { return S.shotsDone[r.i]; }).length; }
+  function shotsFilmed() { return filmRows().filter(function (r) { return shotFull(r.i); }).length; }
   function boardFrames() { var c = concept(); return (c && S.aiFrames && S.aiFrames[c[0]]) || null; }
   function aiRow(title, text, frame, locked, tile, label) {
     return '<div class="loc ai' + (locked ? ' locked' : '') + '"><div class="loc-tile"><div class="ph ai-ph">' + (locked ? 'ON-AIR' : (tile || 'AI')) + '</div></div><div class="loc-body"><span class="label">' + (locked ? 'INCLUDED WITH ON-AIR' : (label || 'AI MAKES THIS · NOTHING TO FILM')) + '</span><b>' + esc(title) + '</b>' + (text ? '<span class="small">' + esc(text) + '</span>' : '') +
@@ -1253,18 +1263,20 @@
       if (r.by === 'card') return aiRow('End card', 'Your logo and "' + cta + '".', '', false, 'LOGO', 'WE MAKE THIS · NOTHING TO FILM');
       if (r.by === 'ai') return aiRow(r.title, r.text, r.frame, basic);
       n++;
-      var i = r.i, m = media.shots[i], has = !!S.shotsDone[i];
+      var i = r.i, m = media.shots[i], has = shotFull(i), first = !!S.shotsDone[i], V = (S.shotsDoneV || {})[i];
       var tile = tileFor(has, m && m.thumb, 'SHOT ' + n);
-      return '<div class="loc' + (has ? ' ok' : '') + '"><div class="loc-tile">' + tile + '</div><div class="loc-body"><span class="label">YOU FILM' + (r.size ? ' · ' + esc(r.size) : '') + ' · PHONE SIDEWAYS</span><b>' + esc(r.title) + '</b>' + (r.text ? '<span class="small">' + esc(r.text) + '</span>' : '') +
+      return '<div class="loc' + (has ? ' ok' : '') + '"><div class="loc-tile">' + tile + '</div><div class="loc-body"><span class="label">YOU FILM' + (r.size ? ' · ' + esc(r.size) : '') + ' · ' + holdLabel() + '</span><b>' + esc(r.title) + '</b>' + (r.text ? '<span class="small">' + esc(r.text) + '</span>' : '') +
         (r.how ? '<span class="howto">' + esc(r.how) + '</span>' : '') +
         '<button class="alt-link" data-a="altShot" data-v="' + i + '">Need another option?</button>' +
         (UI.shotErr && UI.shotErr[i] ? '<span class="timing over">' + esc(UI.shotErr[i]) + '</span>' : S.shotNotes[i] ? '<span class="timing near">' + esc(S.shotNotes[i]) + '</span>' : '') +
-        '<div class="shot-btns"><button class="btn small-btn" data-a="filmShot" data-v="' + i + '">' + (has ? 'Film again' : 'Film it') + '</button>' +
+        (orient() === 'both' && first ? '<span class="takes"><span>TV, sideways ✓</span><span>Social, upright ' + (V === 'crop' ? '· we\'ll crop it' : V ? '✓' : '○') + '</span></span>' +
+          (V ? '' : '<button class="btn small-btn" data-a="filmShotV" data-v="' + i + '">Now film it upright for social</button>') : '') +
+        '<div class="shot-btns"><button class="btn small-btn' + (orient() === 'both' && first && !V ? ' ghost' : '') + '" data-a="filmShot" data-v="' + i + '">' + (first ? 'Film again' : 'Film it') + '</button>' +
         '<label class="link">' + (has ? 'or replace from camera roll' : 'or upload') + '<input type="file" class="hidden-file" accept="image/*,video/*" data-file="shot" data-i="' + i + '"></label></div></div></div>';
     }).join('');
     var upsell = basic && S.aiShots && concept() && S.aiShots[concept()[0]] ? aiRow('AI-made moments', 'Two short AI scenes that make your spot stand out.', '', true) : '';
     return '<section class="' + cls() + '">' + top(routeChip()) + phaseBanner(['GREENLIT ✓', 'Story and storyboard approved.']) + stage('prod', 0) +
-      head('Film your shots', 'Everything to film is on this page, written from your script. You film ' + shotsNeeded() + ' short shots, about 5 seconds each, phone sideways. We clean them up: steadier, sharper and color-matched.') +
+      head('Film your shots', 'Everything to film is on this page, written from your script. You film ' + shotsNeeded() + ' short shots, about 5 seconds each, ' + { vert: 'phone upright for social', both: 'first sideways for TV, then upright for social', land: 'phone sideways' }[orient()] + '. We clean them up: steadier, sharper and color-matched.') +
       '<div class="note"><span aria-hidden="true">✦</span><span><b>Don\'t have everything exactly as scripted?</b> That\'s normal. These shots are a guide, not a test. Film what you have, use the backup ideas under each shot, and we\'ll make it work.</span></div>' +
       '<div class="shotlist"><span class="label">' + shotsFilmed() + ' OF ' + shotsNeeded() + ' SHOTS FILMED</span>' + upsell + rows + '</div>' +
       '<div class="card"><span class="label">EXTRA FOOTAGE · OPTIONAL</span><label class="drop">' + (S.extras ? S.extras + ' added · add more' : '+ Add more photos or clips') + '<input type="file" accept="image/*,video/*" multiple data-file="extra"></label></div>' +
@@ -1401,26 +1413,43 @@
 
   // Titles are handled by us: every version ends with the logo and the call to action from Strategy.
   function vTicks() { if (!S.vTicks) S.vTicks = {}; return S.vTicks; }
-  function allTicked() { var t = vTicks(); return pkg().formats.every(function (f) { return t[f]; }); }
+  function picked() { var t = vTicks(); return FORMATS.filter(function (f) { return t[f[0]]; }); }
+  function allTicked() { return picked().length > 0; }
+  function included() { return INCLUDED[S.pkg] || 1; }
+  function extraPrice() { return CFG.extraVersionPrice || 49; }
+  function spanishPrice() { return CFG.spanishPrice || 149; }
+  function extrasCount() { return Math.max(0, picked().length - included()); }
+  function addOns() { return extrasCount() * extraPrice() + (vTicks().spanish ? spanishPrice() : 0); }
+  function orderTotal() { return pkg().price + addOns(); }
+  function versionsLine() { var n = picked().length; return n + ' version' + (n === 1 ? '' : 's') + (vTicks().spanish ? ' + Spanish' : ''); }
   screens.versions = function () {
-    var p = pkg();
-    var t = vTicks(), n = p.formats.filter(function (f) { return t[f]; }).length, cta = S.ctaDetail.trim() ? ctaLine().replace(/\.$/, '') : 'your call to action';
-    return '<section class="' + cls() + '">' + top(routeChip()) + stage('post', 2) +
-      head('Versions', p.formats.length > 1 ? 'One spot, cut for every screen. Tick each file to confirm it\'s on your list.' : 'Tick to confirm your file.') +
-      '<div class="card"><div class="row"><span class="label">YOUR FILES · ' + esc(p.name.toUpperCase()) + '</span><span class="small">' + n + ' of ' + p.formats.length + ' ticked</span></div>' +
-        p.formats.map(function (f) { return '<label class="check fmt-check"><input type="checkbox" data-vtick="' + esc(f) + '"' + (t[f] ? ' checked' : '') + '><span>' + esc(f) + '</span></label>'; }).join('') +
+    var p = pkg(), t = vTicks(), n = picked().length, inc = included(), cta = S.ctaDetail.trim() ? ctaLine().replace(/\.$/, '') : 'your call to action';
+    var fit = S.runs === 'both' ? null : (S.runs || null);
+    var rows = FORMATS.map(function (f) {
+      var on = !!t[f[0]], extra = !on && n >= inc;
+      return '<label class="check fmt-check"><input type="checkbox" data-vtick="' + f[0] + '"' + (on ? ' checked' : '') + '><span>' + esc(f[1]) +
+        (fit && f[2] === fit ? ' <span class="badge mini-badge">FITS WHERE YOU\'RE RUNNING</span>' : '') +
+        (extra ? ' <span class="small">+' + money(extraPrice()) + '</span>' : '') + '</span></label>';
+    }).join('');
+    return '<section class="' + cls() + '">' + top(routeChip()) + stage('post', postIds().indexOf('versions')) +
+      head('Versions', 'Pick the versions you want. Only need one? That\'s fine.') +
+      '<div class="card"><div class="row"><span class="label">' + inc + ' INCLUDED WITH ' + esc(p.name.toUpperCase()) + '</span><span class="small">' + n + ' picked</span></div>' + rows +
+        (extrasCount() ? '<p class="small" style="margin:0">' + extrasCount() + ' extra version' + (extrasCount() > 1 ? 's' : '') + ' · +' + money(extrasCount() * extraPrice()) + '</p>' : '') +
         '<p class="small" style="margin:0">Every version ends with your logo and "' + esc(cta) + '".</p></div>' +
-      (p.formats.length > 1 ? '<div class="card"><span class="label">WHICH SCREEN MATTERS MOST?</span><div class="opts">' + [['tv', 'TV first'], ['social', 'Social first']].map(function (o) { return '<button class="opt" data-a="set" data-f="lead" data-v="' + o[0] + '"' + pressed(S.lead === o[0]) + '>' + o[1] + '</button>'; }).join('') +
+      '<div class="card' + (t.spanish ? ' strong' : '') + '"><span class="label">ADD A SPANISH VERSION · +' + money(spanishPrice()) + '</span>' +
+        '<label class="check"><input type="checkbox" data-vtick="spanish"' + (t.spanish ? ' checked' : '') + '><span>Spanish voiceover and on-screen words for every version you picked. Reach the Spanish-speaking customers near you.</span></label></div>' +
+      (n > 1 ? '<div class="card"><span class="label">WHICH SCREEN MATTERS MOST?</span><div class="opts">' + [['tv', 'TV first'], ['social', 'Social first']].map(function (o) { return '<button class="opt" data-a="set" data-f="lead" data-v="' + o[0] + '"' + pressed(S.lead === o[0]) + '>' + o[1] + '</button>'; }).join('') +
         '</div><p class="small" style="margin:0">We cut that version first, and the rest follow its lead.</p></div>' : '') +
       fixNote() + '</section>' + foot('POST-PRODUCTION', 'Last call', 'That\'s a wrap');
   };
 
   screens.pay = function () {
     if (S.order) return screens.final();
-    var p = pkg(), inst = p.installment, amt = S.payPlan === 'split' && inst ? money(inst) + ' today' : money(p.price);
+    var p = pkg(), tot = orderTotal(), inst = p.installment ? Math.round(tot / 4 * 100) / 100 : null, amt = S.payPlan === 'split' && inst ? money(inst) + ' today' : money(tot);
     return '<section class="' + cls() + '">' + top('SECURE CHECKOUT') + poster(true) +
-      '<div class="card"><div class="row"><span><b>' + esc(ROUTES[S.route]) + ' · ' + esc(p.name) + '</b><br><span class="small">' + p.formats.length + ' file' + (p.formats.length > 1 ? 's' : '') + ' · ' + rounds() + ' · ' + (p.rewrites >= 99 ? 'unlimited' : p.rewrites) + ' script tweak' + (p.rewrites === 1 ? '' : 's') + ' · exclusive in ' + esc(marketName()) + '</span></span><b class="price" style="font-size:30px">' + money(p.price) + '</b></div>' +
-        (inst ? '<div class="two">' + '<button class="pay" data-a="set" data-f="payPlan" data-v="full"' + pressed(S.payPlan === 'full') + '><b>Pay in full</b>' + money(p.price) + '</button>' +
+      '<div class="card"><div class="row"><span><b>' + esc(ROUTES[S.route]) + ' · ' + esc(p.name) + '</b><br><span class="small">' + esc(versionsLine()) + ' · ' + rounds() + ' · ' + (p.rewrites >= 99 ? 'unlimited' : p.rewrites) + ' script tweak' + (p.rewrites === 1 ? '' : 's') + ' · exclusive in ' + esc(marketName()) + '</span></span><b class="price" style="font-size:30px">' + money(tot) + '</b></div>' +
+        (addOns() ? '<p class="small" style="margin:0">' + esc(p.name) + ' ' + money(p.price) + (extrasCount() ? ' · ' + extrasCount() + ' extra version' + (extrasCount() > 1 ? 's' : '') + ' ' + money(extrasCount() * extraPrice()) : '') + (vTicks().spanish ? ' · Spanish ' + money(spanishPrice()) : '') + '</p>' : '') +
+        (inst ? '<div class="two">' + '<button class="pay" data-a="set" data-f="payPlan" data-v="full"' + pressed(S.payPlan === 'full') + '><b>Pay in full</b>' + money(tot) + '</button>' +
           '<button class="pay" data-a="set" data-f="payPlan" data-v="split"' + pressed(S.payPlan === 'split') + '><b>4 payments</b>' + money(inst) + ' each</button></div>' : '') + '</div>' +
       '<div class="card"><span class="label">CARD DETAILS</span>' +
         '<label class="field">Card number<input inputmode="numeric" autocomplete="cc-number" placeholder="4242 4242 4242 4242"></label>' +
@@ -1442,7 +1471,7 @@
       ['footage', 'Footage', shots + ' location shot' + (shots === 1 ? '' : 's') + (takes ? ', ' + takes + ' scene' + (takes > 1 ? 's' : '') + ' of you' : ''), 'locations'],
       ['music', 'Music', m ? m[1] : (S.music === 'jingle' ? 'Your jingle' : 'Not picked'), sndStep('music')],
       ['voice', 'Voiceover', S.voice === 'own' ? 'Your voice' : (v ? v[1] + ' narrator' : 'Not picked'), sndStep('voiceover')],
-      ['versions', 'Versions', pkg().formats.length + ' file' + (pkg().formats.length > 1 ? 's' : ''), 'versions']
+      ['versions', 'Versions', picked().map(function (f) { return f[1]; }).join(', ') + (vTicks().spanish ? ', plus Spanish' : ''), 'versions']
     ];
     var allOk = !miss.length && items.every(function (i) { return S.confirm[i[0]]; });
     return '<section class="' + cls() + '">' + top('FINAL CHECK', true) +
@@ -1454,7 +1483,7 @@
         return '<div class="confirm-row"><label class="check"><input type="checkbox" data-confirm="' + i[0] + '"' + (S.confirm[i[0]] ? ' checked' : '') + '><span><b>' + esc(i[1]) + '</b><br><span class="small">' + esc(i[2]) + '</span></span></label><button class="link" data-a="jump" data-v="' + i[3] + '">Edit</button></div>';
       }).join('') + '</div>' +
       '<div class="card"><span class="label">HOW REVISIONS WORK</span>' +
-        [['First cut', 'In your inbox within 2 business days.'], ['Your ' + rounds(), 'Pin notes on the timeline. Batch them so each round counts. That\'s your total, so make them count.'], ['Small tweaks are free', 'Text, a music swap or logo size don\'t use a round.']]
+        [['First cut', 'Same day, usually within a few hours. We\'ll email you the moment it\'s ready.'], ['Your ' + rounds(), 'Pin notes on the timeline. Batch them so each round counts. That\'s your total, so make them count.'], ['Small tweaks are free', 'Text, a music swap or logo size don\'t use a round.']]
           .map(function (s, i) { return '<div class="tl"><span class="n">' + (i + 1) + '</span><span><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span></span></div>'; }).join('') + '</div>' +
       '<div class="exclusive"><span aria-hidden="true">★</span><span>When you generate, "' + esc(c[0]) + '" is yours in ' + esc(marketName()) + '. Nobody else there will get an ad built on the same idea.</span></div>' +
       '<button class="btn big" data-a="generate"' + (allOk ? '' : ' disabled') + '>Generate my spot</button>' +
@@ -1464,8 +1493,8 @@
   screens.done = function () {
     var o = S.order || {};
     return '<section class="' + cls() + '">' + top(o.id ? 'ORDER ' + o.id : 'IN PRODUCTION', true) + poster(true) +
-      head('You\'re a producer.', 'Your spot is being generated. Here\'s what happens next.') +
-      '<div class="card">' + [['First cut', 'In your inbox within 2 business days.'], ['Your notes', 'You have ' + rounds() + '. Batch your notes to make each one count.'], ['Final files', 'Download, send to your station or ad rep, or post to social.']]
+      head('Your spot is in production.', 'Your story, your footage and your voice are with our edit team now. Here\'s what happens next.') +
+      '<div class="card">' + [['First cut', 'Same day, usually within a few hours. We\'ll email you the moment it\'s ready.'], ['Your notes', 'You have ' + rounds() + '. Batch your notes to make each one count.'], ['Final files', 'Download, send to your station or ad rep, or post to social.']]
         .map(function (s, i) { return '<div class="tl"><span class="n"' + (i ? ' style="background:#E5DECF"' : '') + '>' + (i + 1) + '</span><span><b>' + s[0] + '</b><span>' + esc(s[1]) + '</span></span></div>'; }).join('') + '</div>' +
       '<p class="small" style="margin:0">Finished spots stay in your library for 12 months. Working files are deleted after 90 days.</p>' +
       '<button class="btn ghost" data-a="reset">Make another spot</button></section>';
@@ -1482,7 +1511,7 @@
     ['How do revisions work?', 'Screen Test includes 1 revision round, On-Air 2 and Director\'s Cut 3. Small tweaks like text, a music swap or logo size don\'t use a round. Batch your notes to make each round count.'],
     ['Can I change the script?', 'Yes. Edit the words yourself anytime, or tap Tweak and give a quick note like "mention our Saturday hours." Screen Test includes 1 tweak, On-Air 3, and Director\'s Cut unlimited. Tweaks never use a revision round.'],
     ['What if I\'m missing something when I pay?', 'No problem. After checkout we show you what\'s missing, and your spot generates once it\'s all in.'],
-    ['What files do I get?', 'On-Air and Director\'s Cut include 7 versions: TV :30 and :15, vertical, square, widescreen, Spanish and audio-only. Screen Test includes one vertical spot.'],
+    ['What files do I get?', 'You pick the versions you want: TV :30 and :15, vertical, square, widescreen and audio-only. Screen Test includes 1, On-Air includes 4 and Director\'s Cut includes all 6. Extra versions and a Spanish version are available as add-ons.'],
     ['Can I use famous characters, songs or celebrities?', 'No. Everything is original. We\'ll make something that gives the same feeling without borrowing anyone else\'s work.'],
     ['Who can appear in my ad?', 'You, your team, your customers and your place, as long as everyone shown has agreed. You confirm this with a quick signature in Production.'],
     ['How long do you keep my files?', 'Finished spots stay in your library for 12 months. Working files are deleted after 90 days. Download links last 7 days and can be renewed anytime.']
@@ -1541,7 +1570,8 @@
       case 'unpick': S.story = -1; S.idea = ''; S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; UI.tweakOpen = false; save(); render(); return scrollStack();
       case 'sketch': return sketch(false);
       case 'redraw': if (S.redraws < 2) return sketch(true); return;
-      case 'filmShot': return filmShot(+v);
+      case 'filmShot': return filmShot(+v, false);
+      case 'filmShotV': return filmShot(+v, true);
       case 'filmLine': return filmLine(+v);
       case 'tease': UI.switchOpen = false; return openTease();
       case 'saveProgress': return startSave(false);
@@ -1630,35 +1660,55 @@
     document.body.appendChild(el);
     el.addEventListener('click', function (e) { if (e.target === el || e.target.closest('[data-t]')) el.remove(); });
   }
-  function keepShotFile(i, file) {
+  function keepShotFile(i, file, second) {
     clipCheck(file, function (res) {
       if (!S.shotNotes) S.shotNotes = {};
       UI.shotErr = UI.shotErr || {};
       if (!res.ok) { UI.shotErr[i] = res.msg; return render(); }
       UI.shotErr[i] = '';
       if (isVideo(file) && res.d && res.d < 3 && !file._ok) return askShort('This clip is only ' + res.d + ' second' + (res.d === 1 ? '' : 's') + ' long. We need about 5 seconds to work with. Did you get enough?',
-        function () { file._ok = true; keepShotFile(i, file); }, function () { filmShot(+i); });
-      var item = { kind: isVideo(file) ? 'video' : 'photo', file: file }; media.shots[i] = item; S.shotsDone[i] = true; S.shotNotes[i] = res.note || '';
+        function () { file._ok = true; keepShotFile(i, file, second); }, function () { filmShot(+i, second); });
+      var item = { kind: isVideo(file) ? 'video' : 'photo', file: file };
+      if (second) { media.shotsV = media.shotsV || {}; media.shotsV[i] = item; S.shotsDoneV = S.shotsDoneV || {}; S.shotsDoneV[i] = true; save(); render(); return toast('Social version added.'); }
+      media.shots[i] = item; S.shotsDone[i] = true; S.shotNotes[i] = res.note || '';
       if (item.kind === 'photo') thumb(file, 240, function (u) { item.thumb = u; if (S.step === 'locations') render(); });
-      save(); render(); toast('Shot added.');
+      save(); render();
+      if (orient() === 'both' && !(S.shotsDoneV || {})[i]) return socialPrompt(+i);
+      toast('Shot added.');
     });
   }
   // "Film it" shows the shot's directions, then opens the phone's own camera app: full screen, sideways, back camera.
-  function filmShot(i) {
+  function filmShot(i, second) {
     var rows = filmRows(), k = 0, r = rows.filter(function (x, j) { if (x.i === i) k = j; return x.i === i; })[0]; if (!r) return;
+    var vert = second || orient() === 'vert';
     var fsz = /WIDE/.test(r.size) ? 'wide' : /CLOSE/.test(r.size) ? 'close' : 'medium';
     var el = document.createElement('div'); el.className = 'wrap-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
-    el.innerHTML = '<div class="wrap-card tease-card shot-sheet"><span class="label" style="color:#F2B33D">SHOT ' + (k + 1) + (r.size ? ' · ' + esc(r.size) : '') + '</span><h2>' + esc(r.title) + '</h2>' +
-      '<div class="mini-frame ' + fsz + '" aria-hidden="true"><span></span></div>' +
+    el.innerHTML = '<div class="wrap-card tease-card shot-sheet"><span class="label" style="color:#F2B33D">' + (second ? 'NOW FOR SOCIAL · ' : '') + 'SHOT ' + (k + 1) + (r.size ? ' · ' + esc(r.size) : '') + '</span><h2>' + esc(r.title) + '</h2>' +
+      '<div class="mini-frame ' + fsz + (vert ? ' vert' : '') + '" aria-hidden="true"><span></span></div>' +
       (r.how ? '<p>' + esc(r.how) + '</p>' : '') +
-      '<ul class="shot-tips"><li>Turn your phone sideways.</li><li>Hold still for about 5 seconds.</li><li>Ran long? No problem. We trim the empty parts.</li></ul>' +
+      '<ul class="shot-tips"><li>' + (vert ? 'Hold your phone upright, like a selfie video, using the back camera.' : 'Turn your phone sideways.') + '</li><li>Hold still for about 5 seconds.</li><li>Ran long? No problem. We trim the empty parts.</li></ul>' +
       '<label class="btn">Open camera<input type="file" class="hidden-file" accept="video/*" capture="environment"></label>' +
       '<button class="link" data-t="guided">Use the guided camera (timer and helper mode)</button><button class="link" data-t="close">Not now</button></div>';
     document.body.appendChild(el);
-    el.addEventListener('change', function (e) { var f = e.target.files && e.target.files[0]; el.remove(); if (f) keepShotFile(String(i), f); });
+    el.addEventListener('change', function (e) { var f = e.target.files && e.target.files[0]; el.remove(); if (f) keepShotFile(String(i), f, second); });
     el.addEventListener('click', function (e) {
       var t = e.target.closest('[data-t]'); if (!t && e.target !== el) return;
-      el.remove(); if (t && t.getAttribute('data-t') === 'guided') guidedShot(i, r, k, fsz);
+      el.remove(); if (t && t.getAttribute('data-t') === 'guided') guidedShot(i, r, k, fsz, vert, second);
+    });
+  }
+  // Running on TV and social: after the sideways take, ask for an upright one.
+  function socialPrompt(i) {
+    var el = document.createElement('div'); el.className = 'wrap-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    el.innerHTML = '<div class="wrap-card tease-card shot-sheet"><span class="label" style="color:#F2B33D">GOT IT ✓ · TV VERSION</span><h2>Now let\'s get one for social!</h2>' +
+      '<div class="mini-frame medium vert" aria-hidden="true"><span></span></div>' +
+      '<p>Same shot, phone upright. This one goes on Reels, TikTok and Shorts.</p>' +
+      '<label class="btn">Film it upright<input type="file" class="hidden-file" accept="video/*" capture="environment"></label>' +
+      '<button class="link" data-t="crop">Skip it. Crop the sideways shot for social</button><button class="link" data-t="later">Later</button></div>';
+    document.body.appendChild(el);
+    el.addEventListener('change', function (e) { var f = e.target.files && e.target.files[0]; el.remove(); if (f) keepShotFile(String(i), f, true); });
+    el.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-t]'); if (!t) return; el.remove();
+      if (t.getAttribute('data-t') === 'crop') { S.shotsDoneV = S.shotsDoneV || {}; S.shotsDoneV[i] = 'crop'; save(); render(); toast('We\'ll crop it for social.'); }
     });
   }
   function askShort(text, keep, again) {
@@ -1673,7 +1723,7 @@
     var s = scenes()[i]; if (!s) return;
     var el = document.createElement('div'); el.className = 'wrap-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
     el.innerHTML = '<div class="wrap-card tease-card shot-sheet"><span class="label" style="color:#F2B33D">LINE ' + (i + 1) + ' · YOU ON CAMERA</span><h2>"' + esc(s[3]) + '"</h2>' +
-      '<ul class="shot-tips"><li>Read it a couple of times. It\'s short.</li><li>Phone sideways, at eye level. A stack of books works.</li><li>Look at the lens, say it, then hold your smile for a second.</li></ul>' +
+      '<ul class="shot-tips"><li>Read it a couple of times. It\'s short.</li><li>' + { vert: 'Phone upright, at eye level. A stack of books works.', both: 'Phone sideways, at eye level, with you in the middle of the frame so we can crop it for social too.', land: 'Phone sideways, at eye level. A stack of books works.' }[orient()] + '</li><li>Look at the lens, say it, then hold your smile for a second.</li></ul>' +
       '<label class="btn">Open camera<input type="file" class="hidden-file" accept="video/*" capture="user"></label>' +
       '<button class="link" data-t="prompter">Use the teleprompter instead (shows your line on screen)</button><button class="link" data-t="close">Not now</button></div>';
     document.body.appendChild(el);
@@ -1689,9 +1739,9 @@
       media.takes[i] = file; S.takes[i] = res.d || true; save(); render(); toast('Line captured.');
     });
   }
-  function guidedShot(i, r, k, fsz) {
-    openRecorder({ kind: 'video', shot: true, cam: 'environment', frame: fsz, guide: SIZE_GUIDE[fsz], title: 'SHOT ' + (k + 1) + (r.size ? ' · ' + r.size : ''), direction: (r.size || 'Your shot') + ' · phone sideways', line: r.title, est: 5, tip: r.how || 'Hold still and let the action happen.', max: 6,
-      onKeep: function (blob, d, note) { media.shots[i] = { kind: 'video', file: blob }; S.shotsDone[i] = true; if (UI.shotErr) UI.shotErr[i] = ''; if (!S.shotNotes) S.shotNotes = {}; S.shotNotes[i] = note || ''; media.warn = ''; save(); render(); } });
+  function guidedShot(i, r, k, fsz, vert, second) {
+    openRecorder({ kind: 'video', shot: true, vert: !!vert, cam: 'environment', frame: fsz, guide: SIZE_GUIDE[fsz], title: (second ? 'SOCIAL · ' : '') + 'SHOT ' + (k + 1) + (r.size ? ' · ' + r.size : ''), direction: (r.size || 'Your shot') + ' · ' + (vert ? 'phone upright' : 'phone sideways'), line: r.title, est: 5, tip: r.how || 'Hold still and let the action happen.', max: 6,
+      onKeep: function (blob, d, note) { if (second) { blob._ok = true; return keepShotFile(String(i), blob, true); } media.shots[i] = { kind: 'video', file: blob }; S.shotsDone[i] = true; if (UI.shotErr) UI.shotErr[i] = ''; if (!S.shotNotes) S.shotNotes = {}; S.shotNotes[i] = note || ''; media.warn = ''; save(); render(); } });
   }
   function recordVoice() {
     var line = spoken(scriptText()) || (S.board || []).map(function (f) { return f.v; }).join(' '), est = secs(line);
@@ -1700,7 +1750,7 @@
   }
   function pay() {
     var key = S.pkg + (S.payPlan === 'split' && pkg().installment ? '_installments' : ''), link = (CFG.paymentLinks || {})[key];
-    S.order = { id: 'MTA-' + Date.now().toString(36).toUpperCase().slice(-6), pkg: S.pkg, plan: S.payPlan, at: new Date().toISOString(), test: !!CFG.testMode };
+    S.order = { id: 'MTA-' + Date.now().toString(36).toUpperCase().slice(-6), pkg: S.pkg, total: orderTotal(), versions: picked().map(function (f) { return f[0]; }), spanish: !!vTicks().spanish, plan: S.payPlan, at: new Date().toISOString(), test: !!CFG.testMode };
     save();
     if (!CFG.testMode && link) { window.location.href = link; return; }
     go('final');
