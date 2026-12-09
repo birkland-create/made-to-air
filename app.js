@@ -4,7 +4,7 @@
    Photos, video and audio stay on the device for now; uploading to storage comes next.
 
    Flow: Start → Pre-production (strategy, direction, story/idea, storyboard)
-         → Production (logo, locations, on camera) → Post-production (music, voiceover, titles, versions)
+         → Production (logo, locations, on camera) → Post-production (music, voiceover, versions)
          → Pay → Final check → Generate → Done.
 
    How ideas are matched: every idea carries tags (tones, a world level from real to fantasy,
@@ -36,11 +36,11 @@
   };
   var ROUTES = { prime: 'Prime Time', premiere: 'Premiere' };
 
-  var FLOW = ['start', 'strategy', 'direction', 'creative', 'board', 'logo', 'locations', 'camera', 'music', 'voiceover', 'titles', 'versions', 'pay', 'final', 'done'];
+  var FLOW = ['start', 'strategy', 'direction', 'creative', 'board', 'logo', 'locations', 'camera', 'music', 'voiceover', 'versions', 'pay', 'final', 'done'];
   var PHASES = {
     pre:  { name: 'Pre-production', ids: ['strategy', 'direction', 'creative', 'board'] },
     prod: { name: 'Production', ids: ['logo', 'locations', 'camera'], labels: ['Logo & colors', 'Locations', 'On camera'] },
-    post: { name: 'Post-production', ids: ['music', 'voiceover', 'titles', 'versions'], labels: ['Music', 'Voiceover', 'Titles', 'Versions'] }
+    post: { name: 'Post-production', ids: ['music', 'voiceover', 'versions'], labels: ['Music', 'Voiceover', 'Versions'] }
   };
   function preLabels() { return prem() ? ['Strategy', 'Direction', 'Big idea', 'Storyboard'] : ['Strategy', 'Story & script', 'Storyboard']; }
   function preIds() { return prem() ? ['strategy', 'direction', 'creative', 'board'] : ['strategy', 'creative', 'board']; }
@@ -205,6 +205,7 @@
   var WRAPS = { board: ['pre', 'logo'], camera: ['prod', 'music'], versions: ['post', 'pay'] };
   function next() {
     if (S.step === 'direction' || (S.step === 'strategy' && !prem())) S.dirDone = true;
+    if (S.step === 'versions' && !allTicked()) { render(); return toast('Tick each file first, so you know everything you\'re getting.'); }
     var w = WRAPS[S.step], F = flow();
     if (w && !S.order) { showWrap(w[0], w[1]); return; }
     if (S.order && F.indexOf(S.step) < F.indexOf('pay')) return go('final');
@@ -465,6 +466,7 @@
     if (!(S.releaseChecked && S.releaseName.trim().length > 2)) m.push(['locations', 'Sign the release']);
     if (!S.music) m.push(['music', 'Pick your music']);
     if (!S.voice) m.push(['voiceover', 'Choose your voiceover']);
+    if (!allTicked()) m.push(['versions', 'Tick each of your files']);
     return m;
   }
 
@@ -490,8 +492,7 @@
       case 'camera': return Object.keys(S.takes).length >= 4 || !!S.locks.prod;
       case 'music': return !!S.music;
       case 'voiceover': return !!S.voice;
-      case 'titles': return !!(S.tLine || S.tCta);
-      case 'versions': return !!S.locks.post;
+      case 'versions': return allTicked() || !!S.locks.post;
     }
     return false;
   }
@@ -670,7 +671,7 @@
   // ---------- phase takeovers ----------
   var WRAP_TEXT = {
     pre: ['You\'re greenlit!', 'Pre-production is done. Your story is approved and your storyboard is set. Next up: Production.', 'Places, everyone', ''],
-    prod: ['Cut! It\'s in the can.', 'Your logo, locations and scenes are captured. Next: Post-production, where the music, voice and titles come together.', 'Into the edit suite', ''],
+    prod: ['Cut! It\'s in the can.', 'Your logo, locations and scenes are captured. Next: Post-production, where the music and voice come together and your files get cut.', 'Into the edit suite', ''],
     post: ['That\'s a wrap!', 'Every creative call is made. Now let\'s make it real.', 'Create my spot', 'Payment is on the next screen.']
   };
   function lockPhase(phase) {
@@ -1120,25 +1121,20 @@
         (S.voice === 'own' && S.voiceSecs ? '<span class="timing ' + tm[0] + '">' + esc(tm[1]) + '</span>' : '') +
         '<button class="btn' + (S.voice === 'own' ? ' ghost' : '') + '" data-a="recordVoice">' + (S.voice === 'own' ? 'Recorded ✓ · Record again' : '🎙 Record my voiceover') + '</button>' +
         '<p class="small" style="margin:0">Audio only. Quiet room, phone a hand\'s width from your mouth. Aim for about ' + est + ' seconds.</p></div>' +
-      fixNote() + '</section>' + foot('NEXT IN POST-PRODUCTION', 'Titles', 'Next');
-  };
-
-  screens.titles = function () {
-    if (!S.tLine) S.tLine = S.message.trim();
-    if (!S.tCta) S.tCta = S.ctaDetail.trim() ? ctaLine().replace(/\.$/, '') : '';
-    return '<section class="' + cls() + '">' + top(routeChip()) + stage('post', 2) +
-      head('Titles', 'The words on screen. Short and clear wins.') +
-      '<div class="card"><span class="label">ON SCREEN</span>' + field('Opening title (optional)', 'tOpen', 'The coldest night of the year') + field('Your key line', 'tLine', 'Fast, local, upfront pricing') +
-        field('Call to action card', 'tCta', 'Call (931) 555-0142') + field('Fine print (optional)', 'tFine', 'License #12345. Offer ends Jan 31.') + '</div>' +
-      '<div class="card"><span class="label">LOGO</span><div class="opts">' + [['end', 'End card only'], ['corner', 'Corner, the whole time']].map(function (o) { return '<button class="opt" data-a="set" data-f="logoSpot" data-v="' + o[0] + '"' + pressed(S.logoSpot === o[0]) + '>' + o[1] + '</button>'; }).join('') + '</div></div>' +
       fixNote() + '</section>' + foot('NEXT IN POST-PRODUCTION', 'Versions', 'Next');
   };
 
+  // Titles are handled by us: every version ends with the logo and the call to action from Strategy.
+  function vTicks() { if (!S.vTicks) S.vTicks = {}; return S.vTicks; }
+  function allTicked() { var t = vTicks(); return pkg().formats.every(function (f) { return t[f]; }); }
   screens.versions = function () {
     var p = pkg();
-    return '<section class="' + cls() + '">' + top(routeChip()) + stage('post', 3) +
-      head('Versions', p.formats.length > 1 ? 'One spot, cut for every screen. All of these come with ' + p.name + '.' : 'Your spot, cut for phones.') +
-      '<div class="card"><span class="label">YOUR FILES</span>' + p.formats.map(function (f) { return '<div class="fmt"><span class="ok-ic" aria-hidden="true">✓</span>' + esc(f) + '</div>'; }).join('') + '</div>' +
+    var t = vTicks(), n = p.formats.filter(function (f) { return t[f]; }).length, cta = S.ctaDetail.trim() ? ctaLine().replace(/\.$/, '') : 'your call to action';
+    return '<section class="' + cls() + '">' + top(routeChip()) + stage('post', 2) +
+      head('Versions', p.formats.length > 1 ? 'One spot, cut for every screen. Tick each file to confirm it\'s on your list.' : 'Tick to confirm your file.') +
+      '<div class="card"><div class="row"><span class="label">YOUR FILES · ' + esc(p.name.toUpperCase()) + '</span><span class="small">' + n + ' of ' + p.formats.length + ' ticked</span></div>' +
+        p.formats.map(function (f) { return '<label class="check fmt-check"><input type="checkbox" data-vtick="' + esc(f) + '"' + (t[f] ? ' checked' : '') + '><span>' + esc(f) + '</span></label>'; }).join('') +
+        '<p class="small" style="margin:0">Every version ends with your logo and "' + esc(cta) + '".</p></div>' +
       (p.formats.length > 1 ? '<div class="card"><span class="label">WHICH SCREEN MATTERS MOST?</span><div class="opts">' + [['tv', 'TV first'], ['social', 'Social first']].map(function (o) { return '<button class="opt" data-a="set" data-f="lead" data-v="' + o[0] + '"' + pressed(S.lead === o[0]) + '>' + o[1] + '</button>'; }).join('') +
         '</div><p class="small" style="margin:0">We cut that version first, and the rest follow its lead.</p></div>' : '') +
       fixNote() + '</section>' + foot('POST-PRODUCTION', 'Last call', 'That\'s a wrap');
@@ -1171,7 +1167,6 @@
       ['footage', 'Footage', shots + ' location shot' + (shots === 1 ? '' : 's') + (takes ? ', ' + takes + ' scene' + (takes > 1 ? 's' : '') + ' of you' : ''), 'locations'],
       ['music', 'Music', m ? m[1] : 'Not picked', 'music'],
       ['voice', 'Voiceover', S.voice === 'own' ? 'Your voice' : (v ? v[1] + ' narrator' : 'Not picked'), 'voiceover'],
-      ['titles', 'Titles', S.tCta || ctaLine(), 'titles'],
       ['versions', 'Versions', pkg().formats.length + ' file' + (pkg().formats.length > 1 ? 's' : ''), 'versions']
     ];
     var allOk = !miss.length && items.every(function (i) { return S.confirm[i[0]]; });
@@ -1245,7 +1240,7 @@
   // ---------- render & events ----------
   var app = document.getElementById('app');
   function render() {
-    if (!screens[S.step] || (flow().indexOf(S.step) < 0 && S.step !== 'faq')) S.step = S.step === 'direction' ? 'strategy' : 'start';
+    if (!screens[S.step] || (flow().indexOf(S.step) < 0 && S.step !== 'faq')) S.step = S.step === 'direction' ? 'strategy' : S.step === 'titles' ? 'versions' : 'start';
     app.className = 'app phase-' + phaseOf(S.step) + (prem() && ['start', 'faq'].indexOf(S.step) < 0 ? ' theme-premiere' : '');
     app.innerHTML = screens[S.step]();
   }
@@ -1374,6 +1369,7 @@
     var t = e.target;
     if (t.hasAttribute('data-range')) { render(); return; }
     if (t.hasAttribute('data-check')) { S[t.getAttribute('data-check')] = t.checked; save(); return; }
+    if (t.hasAttribute('data-vtick')) { vTicks()[t.getAttribute('data-vtick')] = t.checked; save(); return render(); }
     if (t.hasAttribute('data-confirm')) { S.confirm[t.getAttribute('data-confirm')] = t.checked; save(); return render(); }
     if (t.id === 'hexIn') {
       var h = t.value.trim(); if (h && h.charAt(0) !== '#') h = '#' + h;

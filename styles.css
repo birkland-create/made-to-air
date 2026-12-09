@@ -453,3 +453,7 @@ body.noscroll { overflow: hidden; }
 .script-edit { font-family: var(--mono); font-size: 13px; line-height: 1.5; }
 .write-gate { border: 2px dashed #F2B33D; }
 .write-gate .btn { align-self: flex-start; }
+
+/* Versions tick list */
+.fmt-check { padding: 10px 0; border-bottom: 1px solid #EFE9DC; font-size: 15px; }
+.fmt-check:last-of-type { border-bottom: 0; }
