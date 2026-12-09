@@ -1505,6 +1505,14 @@
     S.generated = true; save(); go('done');
   }
 
+  // Typing doesn't redraw the page (so the keyboard stays put), so the Next button is updated here as fields fill in.
+  function syncFoot() {
+    var b = document.querySelector('.foot .btn[data-a="next"]'); if (!b) return;
+    var w = gated(); b.classList.toggle('wait', w);
+    if (w) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled');
+  }
+  app.addEventListener('input', function () { setTimeout(syncFoot, 0); });
+  app.addEventListener('change', function () { setTimeout(syncFoot, 0); });
   app.addEventListener('input', function (e) {
     var t = e.target;
     if (t.hasAttribute('data-range')) { var f0 = t.getAttribute('data-range'); S[f0] = +t.value; var lab = document.getElementById(f0 + 'Lab'); if (lab) lab.textContent = (f0 === 'world' ? WORLD : HUMOR)[S[f0]]; save(); return; }
