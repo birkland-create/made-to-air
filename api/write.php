@@ -97,7 +97,8 @@ if ($task === 'ideas') {
     . "- s15: a :15 cut for TV and social, 28-34 spoken words, keeping the same hook and payoff.\n"
     . "Both must say the business name, land the key message, and end with the call to action exactly as given. Write only the words that are spoken (no stage directions, no labels).\n"
     . ($f['musts'] ? "Feature: {$f['musts']}.\n" : '')
-    . 'Return: {"scripts":[{"style":"Storyteller","s30":"","s15":""},{"style":"Straight talk","s30":"","s15":""},{"style":"Short & punchy","s30":"","s15":""}]}';
+    . "Also write \"frames\": the 6 storyboard shots for this concept (the same shots work for all three voiceovers). Each is one short line of what we SEE, starting with a shot size (WIDE, MEDIUM or CLOSE-UP). Frame 3 shows the business arriving or stepping in. Frame 6 is the end card with the logo and call to action.\n"
+    . 'Return: {"frames":["","","","","",""],"scripts":[{"style":"Storyteller","s30":"","s15":""},{"style":"Straight talk","s30":"","s15":""},{"style":"Short & punchy","s30":"","s15":""}]}';
   $maxTokens = 8000;
 } elseif ($task === 'rewrite') {
   $c = is_array($body['concept'] ?? null) ? $body['concept'] : [];

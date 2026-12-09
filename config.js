@@ -7,6 +7,9 @@ window.MTA_CONFIG = {
   // The AI writer. Leave as is; it's the server file in api/. Set to "" to use the built-in templates only.
   aiEndpoint: 'api/write.php',
 
+  // Storyboard sketches (Google image model). Needs GEMINI_API_KEY in mta-secret.php.
+  storyboardEndpoint: 'api/storyboard.php',
+
   // Stripe Payment Links (public URLs from the Stripe dashboard). Leave blank until set up.
   paymentLinks: {
     screentest: "",

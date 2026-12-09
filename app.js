@@ -116,7 +116,7 @@
       audience: [], audienceOther: '', insight: '', goal: '', goalOther: '',
       message: '', feeling: 'Relieved', feelingOther: '', action: 'Call us', actionOther: '', ctaDetail: '',
       tone: '', toneOther: '', world: 0, humor: 1, wish: '', musts: [], mustsOther: '', dirDone: false,
-      page: 0, story: -1, idea: '', script: 0, scriptText: '', scriptText15: '', seen: '', selected: false, ai: null, aiScripts: {}, rewritesUsed: 0, rewriteHist: [], rewriteNote: '',
+      page: 0, story: -1, idea: '', script: 0, scriptText: '', scriptText15: '', seen: '', selected: false, ai: null, aiScripts: {}, rewritesUsed: 0, rewriteHist: [], rewriteNote: '', email: '', boardImg: null, redraws: 0,
       locks: {}, board: null,
       colors: ['#1F3B5C', '#E07A2E', '#F4EFE6'], logoDone: false,
       shotsDone: {}, takes: {}, extras: 0,
@@ -402,8 +402,9 @@
     var title = c[0];
     var act = prem() ? ['WIDE: the world of "' + title + '" opens.', 'The world reacts. Things get interesting.', biz() + ' steps in.', 'CLOSE-UP: the fix, the product, the moment.', 'PAYOFF: everyone feels ' + feeling() + '.', 'END CARD: logo and call to action.']
       : ['WIDE: the moment it all goes wrong.', 'CLOSE-UP: faces. Worry turns to hope.', biz() + ' arrives.', 'MEDIUM: your team at work.', 'PAYOFF: everyone feels ' + feeling() + '.', 'END CARD: logo and call to action.'];
+    if (S.aiFrames && S.aiFrames[c[0]]) act = S.aiFrames[c[0]].slice();
     if (!WISH[c[0]]) { wishIdeas(0); wishIdeas(1); }
-    var wm = WISH[c[0]];
+    var wm = S.aiFrames && S.aiFrames[c[0]] ? null : WISH[c[0]];
     if (wm) { act[0] = 'OPEN on ' + wm.hero + '. ' + act[0]; act[3] = cap(wm.hero) + ' right in the middle of the action.'; }
     return act.map(function (a, i) { return { a: a, v: vo[i] }; });
   }
@@ -548,6 +549,8 @@
     return aiPost({ task: 'scripts', concept: { title: c[0], logline: c[1] }, inputs: aiInputs() }).then(function (d) {
       var out = (d && d.scripts || []).filter(function (x) { return x && typeof x.s30 === 'string' && typeof x.s15 === 'string'; })
         .map(function (x) { return [String(x.style || 'Script').slice(0, 30), x.s30.trim(), x.s15.trim()]; });
+      var fr = (d && d.frames || []).filter(function (x) { return typeof x === 'string' && x.trim(); }).map(function (x) { return x.trim().slice(0, 240); });
+      if (fr.length === 6) { S.aiFrames = S.aiFrames || {}; S.aiFrames[c[0]] = fr; }
       return out.length ? out.slice(0, 3) : null;
     }).catch(function () { return null; });
   }
@@ -941,21 +944,51 @@
     }
     if (!S.board) { S.board = defaultBoard(); save(); }
     var times = ['00:00', '00:05', '00:10', '00:15', '00:21', '00:26'], colors = ['#1E2A4A', '#3A3550', '#24304F', '#5A4632', '#8A6A3A', '#FFFFFF'];
+    var img = S.boardImg && S.boardImg.c === (concept() || [''])[0] ? S.boardImg.url : '';
     var frames = S.board.map(function (f, i) {
       var fixed = i === 2 || i === 5;
-      return '<div class="frame"><div class="pic" style="background:' + colors[i] + (i === 5 ? ';border:1px dashed #B8AE98;color:#1B1A16' : '') + '"><span>' + times[i] + '</span>' + (fixed ? '<span title="Keeps the concept on track">🔒</span>' : '') + '</div>' +
+      var bg = img ? 'background-color:#EEE;background-image:url(' + esc(img) + ');background-size:200% 300%;background-position:' + (i % 2) * 100 + '% ' + Math.floor(i / 2) * 50 + '%;color:#1B1A16'
+        : 'background:' + colors[i] + (i === 5 ? ';border:1px dashed #B8AE98;color:#1B1A16' : '');
+      return '<div class="frame"><div class="pic' + (img ? ' sketch' : '') + '" style="' + bg + '"><span class="tc">' + times[i] + '</span>' + (fixed ? '<span title="Keeps the concept on track">🔒</span>' : '') + '</div>' +
         '<label class="mini">WHAT WE SEE<textarea rows="2" data-board="' + i + '" data-k="a"' + (fixed ? ' readonly' : '') + '>' + esc(f.a) + '</textarea></label>' +
         '<label class="mini">WHAT WE HEAR<textarea rows="2" data-board="' + i + '" data-k="v">' + esc(f.v) + '</textarea></label></div>';
     }).join('');
     var vo = S.board.map(function (f) { return f.v; }).join(' ');
     return '<section class="' + cls() + '">' + top(routeChip()) + stage('pre', 3) + poster() +
       head('Your storyboard', 'Your story, frame by frame. Tap any line to rewrite it. The 🔒 frames keep the concept on track.') +
+      (UI.sketching ? thinkingBox() : (img ? '' : sketchGate())) +
       '<div class="row"><span class="label">VOICEOVER LENGTH</span><span id="boardTime">' + timeChip(vo) + '</span></div>' +
       '<div class="board">' + frames + '</div>' +
+      (img && !UI.sketching ? '<div class="row" style="justify-content:flex-start;gap:16px"><a class="link small" href="' + esc(img) + '" target="_blank" rel="noopener">View the full sheet</a>' +
+        (S.redraws < 2 ? '<button class="link small" data-a="redraw">Redraw sketches (' + (2 - S.redraws) + ' left)</button>' : '') + '</div>' : '') +
       '<div id="boardNotes">' + boardNotes().map(function (n) { return warnBox('', n); }).join('') + '</div>' +
       '<button class="btn ghost" data-a="resetBoard">Undo my edits</button></section>' + foot('KEY DECISION', 'Approve your storyboard', 'Approve');
   };
 
+  function sketchGate() {
+    return '<div class="card sketch-gate"><span class="label">SEE IT SKETCHED</span><b>We\'ll draw all six frames of your storyboard.</b>' +
+      '<label class="field">Your email<input type="email" data-in="email" value="' + esc(S.email) + '" placeholder="you@yourbusiness.com" autocomplete="email" inputmode="email"></label>' +
+      '<button class="btn" data-a="sketch">Sketch my storyboard</button>' +
+      '<p class="small" style="margin:0">We\'ll only use your email to follow up about your spot.</p></div>';
+  }
+  function sketch(isRedraw) {
+    if (UI.sketching) return;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(S.email.trim())) return toast('Add your email to see the sketches.');
+    var c = concept(); if (!c || !S.board) return;
+    UI.sketching = true; UI.thinking = { lines: ['Reading your six frames', 'Sketching the opening shot', 'Drawing ' + biz() + ' into the story', 'Inking the end card'], i: 0 }; render();
+    var tick = setInterval(function () { if (UI.thinking && UI.thinking.i < UI.thinking.lines.length - 1) { UI.thinking.i++; render(); } }, 2500);
+    var done = function (msg) { clearInterval(tick); UI.sketching = false; UI.thinking = null; save(); render(); if (msg) toast(msg); };
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null, t = setTimeout(function () { if (ctrl) ctrl.abort(); }, 120000);
+    fetch(CFG.storyboardEndpoint || 'api/storyboard.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl ? ctrl.signal : undefined,
+      body: JSON.stringify({ email: S.email.trim(), inputs: aiInputs(), concept: { title: c[0], logline: c[1] }, frames: S.board.map(function (f) { return { a: f.a }; }) }) })
+      .then(function (r) { clearTimeout(t); return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (x) {
+        if (x.ok && x.d && x.d.url) { S.boardImg = { url: x.d.url, c: c[0] }; if (isRedraw) S.redraws++; return done('Your storyboard is sketched.'); }
+        var e = x.d && x.d.error;
+        done(e === 'not_configured' ? 'Storyboard sketches aren\'t switched on yet.' : (e === 'daily_limit' || e === 'slow_down' ? 'That\'s a lot of sketching for now. Try again later.' : 'Couldn\'t sketch it just now. Try again in a moment.'));
+      })
+      .catch(function () { done('Couldn\'t sketch it just now. Try again in a moment.'); });
+  }
   function phaseBanner(t) { return '<div class="banner"><b>' + t[0] + '</b><span>' + t[1] + '</span></div>'; }
 
   screens.logo = function () {
@@ -1208,6 +1241,8 @@
       case 'toggle': var arr = S[f], at = arr.indexOf(v); if (at > -1) arr.splice(at, 1); else arr.push(v); save(); return render();
       case 'pick': if (prem()) S.idea = v; else S.story = v; S.script = 0; S.scriptText = ''; S.scriptText15 = ''; S.selected = false; S.board = null; save(); render(); scrollStack(); return loadScripts(concept());
       case 'unpick': S.story = -1; S.idea = ''; S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; UI.tweakOpen = false; save(); render(); return scrollStack();
+      case 'sketch': return sketch(false);
+      case 'redraw': if (S.redraws < 2) return sketch(true); return;
       case 'retryScripts': UI.scriptsError = null; return loadScripts(concept());
       case 'selectScript': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.selected = true; S.board = null; save(); render(); scrollStack(); return toast('Concept and voiceover selected. A producer\'s first big call.');
       case 'script': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.board = null; save(); return render();
