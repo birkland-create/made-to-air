@@ -182,6 +182,25 @@
     img.onerror = function () { URL.revokeObjectURL(url); done(''); };
     img.src = url;
   }
+  // How long is an uploaded clip? Long-but-fine clips get a kind note; very long ones are sent back.
+  function clipSecs(file, cb) {
+    var done = false, u = URL.createObjectURL(file), v = document.createElement('video');
+    function fin(d) { if (done) return; done = true; URL.revokeObjectURL(u); cb(d); }
+    v.preload = 'metadata'; v.muted = true; v.setAttribute('playsinline', '');
+    v.onloadedmetadata = function () { fin(isFinite(v.duration) ? Math.round(v.duration) : 0); };
+    v.onerror = function () { fin(0); }; setTimeout(function () { fin(0); }, 5000); v.src = u;
+  }
+  function fmtDur(d) { return d >= 60 ? Math.floor(d / 60) + ' min ' + (d % 60) + ' sec' : d + ' seconds'; }
+  function tooLongMsg(d) { return 'This clip' + (d ? ' runs ' + fmtDur(d) + ', which is' : ' is') + ' too long to send. Trim it to the good part in your phone\'s photo app (tap Edit, then drag the ends) and add it again, or film it again here.'; }
+  function clipCheck(file, cb) {
+    if (!isVideo(file)) return cb(file.size > MAX_BYTES ? { ok: false, msg: 'That file is too big to send. Try a smaller photo.' } : { ok: true });
+    if (file.size > MAX_BYTES) return cb({ ok: false, msg: tooLongMsg(0) });
+    clipSecs(file, function (d) {
+      if (d > 60) return cb({ ok: false, msg: tooLongMsg(d) });
+      if (d > 15) return cb({ ok: true, d: d, note: 'This one runs ' + d + ' seconds, so it looks like it ran long. If there\'s empty space at the start or end, don\'t worry. We\'ll trim it.' });
+      cb({ ok: true, d: d });
+    });
+  }
   function isVideo(f) { return (f.type || '').indexOf('video') === 0 || /\.(mov|mp4|m4v|webm)$/i.test(f.name || ''); }
 
   // ---------- exclusivity ----------
@@ -760,18 +779,18 @@
   }
   function openRecorder(o) {
     stopAudio(); closeRecorder();
-    var el = document.createElement('div'); el.className = 'rec-ov ' + o.kind; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    var el = document.createElement('div'); el.className = 'rec-ov ' + o.kind + (o.cam === 'environment' ? ' back' : '') + (o.shot ? ' shot' : ''); el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
     document.body.appendChild(el); document.body.classList.add('noscroll');
     REC = { o: o, el: el, stream: null, mr: null, chunks: [], blob: null, url: null, timers: [], phase: 'ask', left: 0, dur: 0 };
     el.addEventListener('click', recClick);
     el.addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0]; if (!f) return;
-      if (f.size > MAX_BYTES) { alert('That file is too long. Keep it under a minute.'); return; }
-      var keep = REC.o.onKeep; closeRecorder(); keep(f, 0);
+      var keep = REC.o.onKeep;
+      clipCheck(f, function (res) { if (!res.ok) { alert(res.msg); return; } closeRecorder(); keep(f, res.d || 0, res.note); });
     });
     recRender();
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') { REC.phase = 'fallback'; return recRender(); }
-    var c = o.kind === 'video' ? { video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: true } : { audio: true };
+    var c = o.kind === 'video' ? { video: { facingMode: o.cam || 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: true } : { audio: true };
     navigator.mediaDevices.getUserMedia(c).then(function (s) {
       if (!REC) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
       REC.stream = s; REC.phase = 'ready'; recRender();
@@ -787,14 +806,18 @@
   }
   function recRender() {
     var r = REC, o = r.o, live = r.phase === 'ready' || r.phase === 'count' || r.phase === 'rec';
-    var prompter = '<div class="prompter"><span class="dir">' + esc(o.direction) + '</span><p class="line">' + esc(o.line) + '</p><span class="est">Aim for about ' + o.est + ' seconds</span></div>';
+    var prompter = r.helper
+      ? '<div class="prompter"><span class="dir">FOR YOUR HELPER</span><p class="line">Hold the phone sideways at chest height. Keep it still. Tap the red button, and we stop on our own.</p></div>'
+      : '<div class="prompter"><span class="dir">' + esc(o.direction) + '</span><p class="line">' + esc(o.line) + '</p><span class="est">' + (o.shot ? 'We record ' + o.est + ' seconds, then stop on our own' : 'Aim for about ' + o.est + ' seconds') + '</span></div>';
+    var ghost = o.shot ? '<div class="ghost ' + (o.frame || 'medium') + '" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i><span class="gbox"><b>' + esc(o.guide || '') + '</b></span></div><div class="rotate-hint">Turn your phone sideways</div>' : '';
     var body = '';
     if (r.phase === 'ask') body = '<div class="rec-center"><p>' + (o.kind === 'video' ? 'Allow the camera and microphone so we can roll.' : 'Allow the microphone so we can record.') + '</p></div>';
     if (live) {
-      body = (o.kind === 'video' ? '<video class="preview" autoplay playsinline muted></video>' : '<div class="mic' + (r.phase === 'rec' ? ' on' : '') + '" aria-hidden="true">🎙</div>') + prompter +
+      body = (o.kind === 'video' ? '<video class="preview" autoplay playsinline muted></video>' + ghost : '<div class="mic' + (r.phase === 'rec' ? ' on' : '') + '" aria-hidden="true">🎙</div>') + prompter +
         (r.phase === 'count' ? '<div class="count">' + r.left + '</div>' : '') +
         (r.phase === 'rec' ? '<div class="recbar"><i style="width:0"></i><b class="clock">0s</b></div>' : '') +
-        '<div class="rec-controls">' + (r.phase === 'ready' ? '<span class="tip">' + esc(o.tip) + '</span><button class="rec-btn" data-r="start" aria-label="Start recording"><span></span></button>'
+        '<div class="rec-controls">' + (r.phase === 'ready' ? '<span class="tip">' + esc(r.helper ? 'Hand the phone over. The red button starts it.' : o.tip) + '</span>' +
+          (o.shot ? '<div class="rec-row"><button class="rec-side" data-r="helper">' + (r.helper ? 'I\'ll film it' : 'Hand to a helper') + '</button><button class="rec-btn" data-r="start" aria-label="Start recording"><span></span></button><button class="rec-side" data-r="timer">10s timer</button></div>' : '<button class="rec-btn" data-r="start" aria-label="Start recording"><span></span></button>')
           : r.phase === 'rec' ? '<button class="rec-btn stop" data-r="stop" aria-label="Stop recording"><span></span></button>' : '') + '</div>';
     }
     if (r.phase === 'review') {
@@ -804,7 +827,7 @@
     }
     if (r.phase === 'fallback') {
       body = prompter + '<div class="rec-center"><p>' + (o.kind === 'video' ? 'Your browser opens the camera another way. Read your line above, then tap below to record.' : 'Record it with your phone\'s Voice Memos app, then choose the file here.') + '</p>' +
-        '<label class="btn">' + (o.kind === 'video' ? 'Open camera' : 'Choose recording') + '<input type="file" class="hidden-file" accept="' + (o.kind === 'video' ? 'video/*" capture="user' : 'audio/*') + '"></label></div>';
+        '<label class="btn">' + (o.kind === 'video' ? 'Open camera' : 'Choose recording') + '<input type="file" class="hidden-file" accept="' + (o.kind === 'video' ? 'video/*" capture="' + (o.cam === 'environment' ? 'environment' : 'user') : 'audio/*') + '"></label></div>';
     }
     r.el.innerHTML = '<div class="rec-top"><span class="label">' + esc(o.title) + '</span><button class="rec-x" data-r="close" aria-label="Close">✕</button></div>' + body;
     if (live && o.kind === 'video') { var v = r.el.querySelector('video.preview'); if (v) { v.srcObject = r.stream; var p = v.play(); if (p && p.catch) p.catch(function () {}); } }
@@ -813,14 +836,15 @@
     var t = e.target.closest('[data-r]'); if (!t || !REC) return;
     var a = t.getAttribute('data-r'), r = REC;
     if (a === 'close') return closeRecorder();
-    if (a === 'start') {
-      r.phase = 'count'; r.left = 3; recRender();
-      var cd = setInterval(function () { if (!REC) return clearInterval(cd); r.left--; if (r.left > 0) return recRender(); clearInterval(cd); startRec(); }, 800);
+    if (a === 'helper') { r.helper = !r.helper; return recRender(); }
+    if (a === 'start' || a === 'timer') {
+      var lean = a === 'timer'; r.phase = 'count'; r.left = lean ? 10 : 3; recRender();
+      var cd = setInterval(function () { if (!REC) return clearInterval(cd); r.left--; if (r.left > 0) return recRender(); clearInterval(cd); startRec(); }, lean ? 1000 : 800);
       r.timers.push(cd);
     }
     if (a === 'stop') stopRec();
     if (a === 'retake') { if (r.url) URL.revokeObjectURL(r.url); r.url = null; r.blob = null; r.phase = 'ready'; recRender(); }
-    if (a === 'keep') { var keep = r.o.onKeep, blob = r.blob, d = r.dur; closeRecorder(); keep(blob, d); }
+    if (a === 'keep') { var keep = r.o.onKeep, blob = r.blob, d = r.dur; closeRecorder(); keep(blob, d, ''); }
   }
   function startRec() {
     var r = REC, mime = pickMime(r.o.kind), mr;
@@ -1034,26 +1058,43 @@
       '</section>' + foot('NEXT IN PRODUCTION', 'Film locations', 'Next');
   };
 
+  // The shots YOU FILM: [title, framing, tip, frame size, guide on the camera, how-to]
   function locationShots() {
-    var b = S.board || defaultBoard();
     return [
-      ['Establishing shot', 'WIDE · sideways · from across the street', 'Your building, sign or entrance. This is your "' + biz() + ' arrives" moment.'],
-      ['Your team at work', 'MEDIUM · sideways · natural light', 'Hands busy, faces relaxed. Real work beats posing.' + (S.musts.indexOf('Our team') > -1 ? ' You asked for your team, so this one matters.' : '')],
-      ['The detail', 'CLOSE-UP · fill the frame', 'Tools, product, or the finished job, up close.'],
-      ['The payoff', 'WIDE or MEDIUM · smiles', 'A happy customer, or a before-and-after. Makes viewers feel ' + feeling() + '.' + (b[4] ? '' : '')]
+      ['Establishing shot', 'WIDE · sideways · from across the street', 'Your building, sign or entrance. This is your "' + biz() + ' arrives" moment.', 'wide', 'Sign or door in the middle',
+        'Prop the phone on a car roof, mailbox or bench across the street, start the 10-second timer and step out of the way. Or hand it to a helper.'],
+      ['Your team at work', 'MEDIUM · sideways · natural light', 'Hands busy, faces relaxed. Real work beats posing.' + (S.musts.indexOf('Our team') > -1 ? ' You asked for your team, so this one matters.' : ''), 'medium', 'Hands and faces in the box',
+        'Stand about six feet back. Ask them to keep working and ignore you.'],
+      ['The detail', 'CLOSE-UP · fill the frame', 'Tools, product, or the finished job, up close.', 'close', 'Fill the box with it',
+        'Get close, hold still, and let your hands do the moving. Near a window is best.'],
+      ['The payoff', 'WIDE or MEDIUM · smiles', 'A happy customer, or a before-and-after. Makes viewers feel ' + feeling() + '.', 'medium', 'Smiling face here',
+        'A customer who loves you, a handshake, or the finished job. Ask permission first.']
     ];
   }
+  function boardFrames() { var c = concept(); return (c && S.aiFrames && S.aiFrames[c[0]]) || null; }
+  function aiRow(title, text, frame, locked) {
+    return '<div class="loc ai' + (locked ? ' locked' : '') + '"><div class="loc-tile"><div class="ph ai-ph">' + (locked ? 'ON-AIR' : 'AI') + '</div></div><div class="loc-body"><span class="label">' + (locked ? 'INCLUDED WITH ON-AIR' : 'AI MAKES THIS · NOTHING TO FILM') + '</span><b>' + esc(title) + '</b><span class="small">' + esc(text) + '</span>' +
+      (frame ? '<span class="frame-line">From your storyboard: ' + esc(frame) + '</span>' : '') +
+      (locked ? '<button class="link" data-a="set" data-f="pkg" data-v="onair">Add the AI opener and closer with On-Air</button>' : '') + '</div></div>';
+  }
   screens.locations = function () {
-    var shots = locationShots(), done = 0;
+    var shots = locationShots(), done = 0, fr = boardFrames(), basic = S.pkg === 'screentest';
+    if (!S.shotNotes) S.shotNotes = {};
     var rows = shots.map(function (s, i) {
       var m = media.shots[i], has = !!S.shotsDone[i]; if (has) done++;
       var tile = m && m.thumb ? '<img src="' + m.thumb + '" alt="">' : '<div class="ph">' + (has ? (m && m.kind === 'video' ? '▶ CLIP' : 'ADDED ✓') : 'SHOT ' + (i + 1)) + '</div>';
-      return '<div class="loc' + (has ? ' ok' : '') + '"><div class="loc-tile">' + tile + '</div><div class="loc-body"><span class="label">' + esc(s[1]) + '</span><b>' + esc(s[0]) + '</b><span class="small">' + esc(s[2]) + '</span>' +
-        '<label class="btn ghost small-btn">' + (has ? 'Replace' : 'Add photo or clip') + '<input type="file" class="hidden-file" accept="image/*,video/*" data-file="shot" data-i="' + i + '"></label></div></div>';
+      return '<div class="loc' + (has ? ' ok' : '') + '"><div class="loc-tile">' + tile + '</div><div class="loc-body"><span class="label">YOU FILM · ' + esc(s[1]) + '</span><b>' + esc(s[0]) + '</b><span class="small">' + esc(s[2]) + '</span>' +
+        (fr && fr[i + 1] ? '<span class="frame-line">From your storyboard: ' + esc(fr[i + 1]) + '</span>' : '') +
+        '<span class="howto">' + esc(s[5]) + '</span>' +
+        (UI.shotErr && UI.shotErr[i] ? '<span class="timing over">' + esc(UI.shotErr[i]) + '</span>' : S.shotNotes[i] ? '<span class="timing near">' + esc(S.shotNotes[i]) + '</span>' : '') +
+        '<div class="shot-btns"><button class="btn small-btn" data-a="filmShot" data-v="' + i + '">' + (has ? 'Film again' : 'Film it') + '</button>' +
+        '<label class="link">' + (has ? 'or replace from camera roll' : 'or upload') + '<input type="file" class="hidden-file" accept="image/*,video/*" data-file="shot" data-i="' + i + '"></label></div></div></div>';
     }).join('');
+    var opener = aiRow('The opener', 'The attention-grabbing first few seconds, made by AI from your idea.', fr && fr[0], basic);
+    var closer = aiRow('The closer', 'Calls back the opener, then lands your logo and "' + (S.ctaDetail.trim() ? ctaLine().replace(/\.$/, '') : 'your call to action') + '".', fr && fr[5], basic);
     return '<section class="' + cls() + '">' + top(routeChip()) + stage('prod', 1) +
-      head('Film locations', 'Your shot list, built from your storyboard. Grab each one with your phone, or pick from your camera roll. Clips: 5 to 10 seconds.') +
-      '<div class="shotlist"><span class="label">' + done + ' OF ' + shots.length + ' SHOTS</span>' + rows + '</div>' +
+      head('Film locations', 'Your shot list, built from your storyboard. You film four short shots, about 5 seconds each, phone sideways. We clean them up: steadier, sharper and color-matched.') +
+      '<div class="shotlist"><span class="label">' + done + ' OF ' + shots.length + ' SHOTS FILMED</span>' + opener + rows + closer + '</div>' +
       '<div class="card"><span class="label">EXTRA FOOTAGE · OPTIONAL</span><label class="drop">' + (S.extras ? S.extras + ' added · add more' : '+ Add more photos or clips') + '<input type="file" accept="image/*,video/*" multiple data-file="extra"></label></div>' +
       (media.warn ? warnBox('', media.warn) : '') +
       '<div class="card strong"><span class="label">RIGHTS & RELEASES · NEEDED BEFORE WE GENERATE</span>' +
@@ -1075,7 +1116,7 @@
     var sc = scenes(), done = 0; sc.forEach(function (s, i) { if (S.takes[i]) done++; });
     var cur = 0; while (cur < sc.length && S.takes[cur]) cur++;
     var intro = done === 0 ? '<div class="card intro-cam"><span class="label">HOW IT WORKS · OPTIONAL</span><b style="font-size:18px">You\'re the star. It takes about 2 minutes.</b>' +
-      '<ol class="how"><li><b>Tap a scene.</b> Your camera opens with your line right under the lens.</li><li><b>We count you in.</b> 3, 2, 1, then a few seconds of you. A timer shows how you\'re doing.</li><li><b>Keep it or retake it.</b> As many times as you like. Nobody sees the bloopers.</li></ol></div>' : '';
+      '<ol class="how"><li><b>Prop your phone at eye level.</b> A stack of books works. Below your chin is the least flattering angle there is.</li><li><b>Tap a scene.</b> Your camera opens with your line right under the lens.</li><li><b>We count you in.</b> 3, 2, 1, then a few seconds of you. A timer shows how you\'re doing.</li><li><b>Keep it or retake it.</b> As many times as you like. Nobody sees the bloopers.</li></ol></div>' : '';
     var list = sc.map(function (s, i) {
       var d = S.takes[i], now = i === cur, tm = timing(d, s[4]);
       return '<div class="scene' + (d ? ' ok' : '') + (now ? ' now' : '') + '"><div class="scene-head"><span class="label">SCENE ' + (i + 1) + ' · ' + esc(s[0].toUpperCase()) + ' · ~' + s[4] + 's</span>' + (d ? '<span class="label" style="color:#2C7A47">IN THE CAN ✓</span>' : '') + '</div>' +
@@ -1266,6 +1307,7 @@
       case 'unpick': S.story = -1; S.idea = ''; S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; UI.tweakOpen = false; save(); render(); return scrollStack();
       case 'sketch': return sketch(false);
       case 'redraw': if (S.redraws < 2) return sketch(true); return;
+      case 'filmShot': return filmShot(+v);
       case 'writeScripts':
         var wc = concept(); if (!wc) return;
         S.scriptsAsked = wc[0]; save();
@@ -1325,6 +1367,11 @@
     openRecorder({ kind: 'video', title: 'SCENE ' + (i + 1) + ' · ' + s[0].toUpperCase(), direction: s[2], line: s[3], est: s[4], tip: 'Check behind you: tidy and well lit. Your sign or shop is perfect.', max: s[4] * 2 + 4,
       onKeep: function (blob, d) { media.takes[i] = blob; S.takes[i] = d || true; save(); render(); if (Object.keys(S.takes).length === 4) toast('All four scenes in the can.'); } });
   }
+  function filmShot(i) {
+    var s = locationShots()[i];
+    openRecorder({ kind: 'video', shot: true, cam: 'environment', frame: s[3], guide: s[4], title: 'SHOT ' + (i + 1) + ' · ' + s[0].toUpperCase(), direction: s[1], line: s[2], est: 5, tip: s[5], max: 6,
+      onKeep: function (blob, d, note) { media.shots[i] = { kind: 'video', file: blob }; S.shotsDone[i] = true; if (UI.shotErr) UI.shotErr[i] = ''; if (!S.shotNotes) S.shotNotes = {}; S.shotNotes[i] = note || ''; media.warn = ''; save(); render(); } });
+  }
   function recordVoice() {
     var line = spoken(scriptText()) || (S.board || []).map(function (f) { return f.v; }).join(' '), est = secs(line);
     openRecorder({ kind: 'audio', title: 'YOUR VOICEOVER', direction: 'Read it like you\'re telling a neighbor. Smile while you talk; people can hear it.', line: line, est: est, tip: 'Quiet room, phone a hand\'s width from your mouth.', max: Math.max(est * 2, 20) + 5,
@@ -1382,18 +1429,29 @@
     if (kind === 'logo') { S.logoDone = true; thumb(file, 160, function (url) { media.logo = url; render(); }); }
     if (kind === 'shot') {
       var i = t.getAttribute('data-i');
-      if (file.size > MAX_BYTES) media.warn = 'That clip is too long. Trim it to 10 seconds or less and add it again.';
-      else {
-        var item = { kind: isVideo(file) ? 'video' : 'photo', file: file }; media.shots[i] = item; S.shotsDone[i] = true;
+      t.value = '';
+      return clipCheck(file, function (res) {
+        if (!S.shotNotes) S.shotNotes = {};
+        UI.shotErr = UI.shotErr || {};
+        if (!res.ok) { UI.shotErr[i] = res.msg; return render(); }
+        UI.shotErr[i] = '';
+        var item = { kind: isVideo(file) ? 'video' : 'photo', file: file }; media.shots[i] = item; S.shotsDone[i] = true; S.shotNotes[i] = res.note || '';
         if (item.kind === 'photo') thumb(file, 240, function (u) { item.thumb = u; if (S.step === 'locations') render(); });
-      }
+        save(); render();
+      });
     }
     if (kind === 'extra') {
-      Array.prototype.slice.call(t.files, 0, 20).forEach(function (fl) {
-        if (fl.size > MAX_BYTES) { media.warn = '"' + (fl.name || 'A clip') + '" is too long. Trim it to 10 seconds or less.'; return; }
-        media.extras.push(fl);
+      var files = Array.prototype.slice.call(t.files, 0, 20), left = files.length, longOnes = 0;
+      t.value = '';
+      return files.forEach(function (fl) {
+        clipCheck(fl, function (res) {
+          if (!res.ok) media.warn = '"' + (fl.name || 'A clip') + '": ' + res.msg; else { media.extras.push(fl); if (res.note) longOnes++; }
+          if (--left) return;
+          S.extras = media.extras.length;
+          if (longOnes && !media.warn) toast(longOnes === 1 ? 'One clip ran long. No problem, we\'ll trim the empty parts.' : longOnes + ' clips ran long. No problem, we\'ll trim the empty parts.');
+          save(); render();
+        });
       });
-      S.extras = media.extras.length;
     }
     t.value = '';
     save(); render();
