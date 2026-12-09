@@ -13,7 +13,7 @@ header('Cache-Control: no-store');
 function fail($code, $msg) { http_response_code($code); echo json_encode(['error' => $msg]); exit; }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail(405, 'post_only');
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-if ($origin && parse_url($origin, PHP_URL_HOST) !== ($_SERVER['HTTP_HOST'] ?? '')) fail(403, 'origin');
+if ($origin && parse_url($origin, PHP_URL_HOST) !== preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? '')) fail(403, 'origin');
 
 // 20 claims per visitor per day
 $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';

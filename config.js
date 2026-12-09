@@ -11,6 +11,8 @@ window.MTA_CONFIG = {
   storyboardEndpoint: 'api/storyboard.php',
   // Records created spots so the AI never writes the same idea for another business in that market.
   claimEndpoint: 'api/claim.php',
+  // Saves progress under an emailed link and emails scripts and storyboards.
+  saveEndpoint: 'api/save.php',
 
   // Stripe Payment Links (public URLs from the Stripe dashboard). Leave blank until set up.
   paymentLinks: {

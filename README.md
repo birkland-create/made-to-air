@@ -60,3 +60,14 @@ The API key never goes in GitHub. To turn the AI on:
    ```
 
 That's it. `api/write.php` finds the key there, builds the prompts on the server (so it can't be used as a general chatbot), and limits each visitor to 40 requests an hour. The model is set near the bottom of `api/write.php`.
+
+## Saved progress and emails (api/save.php)
+
+- While scripts are being written, guests can enter their email. Their progress is then saved on the server
+  in `mta-saves/` (one folder above `public_html`, not downloadable) and kept up to date as they work.
+- They get an email with a private link (`/?resume=<code>`) that brings their progress back on any device,
+  then their scripts by email when they're written, and their storyboard when it's sketched.
+- The email address is also added to `mta-leads.csv`.
+- Optional: set the sender in `mta-secret.php`: `define('MTA_MAIL_FROM', 'Made to Air <hello@yourdomain.com>');`
+  Use a mailbox on your own domain, or mail may land in spam. For launch, a mail service (Postmark, Resend) is more reliable.
+- Filmed clips and the logo image are not uploaded yet; they stay on the guest's device for now.

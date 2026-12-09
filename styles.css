@@ -532,3 +532,8 @@ details.alt span { display: block; margin-top: 6px; line-height: 1.45; }
 .mini-frame.wide span { left: 30%; right: 30%; top: 32%; bottom: 22%; }
 .mini-frame.medium span { left: 22%; right: 22%; top: 20%; bottom: 10%; }
 .mini-frame.close span { left: 10%; right: 10%; top: 10%; bottom: 10%; }
+
+/* Save-your-progress card */
+.save-card { border: 2px solid #F2B33D; margin-top: 10px; }
+.save-card.done { border-color: #9BC6A8; }
+.save-card .btn { align-self: flex-start; }

@@ -137,7 +137,58 @@
     try { var raw = localStorage.getItem(KEY); if (raw) return Object.assign(blank(), JSON.parse(raw)); } catch (e) {}
     return blank();
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (S.saveToken) remoteSoon(); }
+
+  // ---------- saved progress (email link) ----------
+  // Once a guest gives their email, progress is also saved on the server every few seconds after a change,
+  // and their link (?resume=<code>) brings it back on any device.
+  var remoteT = null;
+  function savePost(body) {
+    return fetch(CFG.saveEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d && d.error || 'http'); return d; }); });
+  }
+  function remoteSoon() {
+    if (!CFG.saveEndpoint || !window.fetch) return;
+    clearTimeout(remoteT);
+    remoteT = setTimeout(function () { savePost({ action: 'save', token: S.saveToken, state: S }).catch(function () {}); }, 3000);
+  }
+  function validEmail(e) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e || '').trim()); }
+  function startSave(quiet) {
+    if (!CFG.saveEndpoint || S.saveToken || UI.saving) return Promise.resolve(!!S.saveToken);
+    if (!validEmail(S.email)) { if (!quiet) toast('Add your email so we know where to send it.', '!'); return Promise.resolve(false); }
+    UI.saving = true; if (!quiet) render();
+    return savePost({ action: 'save', email: S.email.trim(), state: S }).then(function (d) {
+      UI.saving = false; S.saveToken = d.token; save(); render();
+      if (!quiet) toast('Saved. Check your email for your link.');
+      var c = concept(); if (c && S.aiScripts && S.aiScripts[c[0]]) mailScripts(c);
+      return true;
+    }).catch(function () { UI.saving = false; render(); if (!quiet) toast('Couldn\'t save just now. Try again in a moment.', '!'); return false; });
+  }
+  function mailOnce(key, kind, text) {
+    if (!S.saveToken || !CFG.saveEndpoint) return;
+    S.mailed = S.mailed || {}; if (S.mailed[key]) return;
+    S.mailed[key] = true; save();
+    savePost({ action: 'mail', token: S.saveToken, kind: kind, text: text }).catch(function () { S.mailed[key] = false; save(); });
+  }
+  function mailScripts(c) {
+    var list = scripts(c); if (!list.length) return;
+    mailOnce('s|' + c[0], 'scripts', 'Here are your three scripts for "' + c[0] + '".\n' + c[1] + '\n\n' + list.map(function (x, i) {
+      return '============================\nSCRIPT ' + (i + 1) + ' · ' + x[0].toUpperCase() + '\n============================\n\n:30\n\n' + x[1] + '\n\n:15\n\n' + x[2];
+    }).join('\n\n') + '\n\nNothing is final. Open your link to choose one, edit any word or ask for a tweak.');
+  }
+  function mailBoard(c, url) {
+    var abs = /^https?:/.test(url) ? url : location.origin + location.pathname.replace(/[^\/]*$/, '') + url.replace(/^\//, '');
+    mailOnce('b|' + c[0] + '|' + url, 'board', 'Your storyboard for "' + c[0] + '" is sketched.\n\nSee all six frames:\n' + abs + '\n\n' +
+      (S.board || []).map(function (f, i) { return (i + 1) + '. ' + f.a + (f.v ? '\n   "' + f.v + '"' : ''); }).join('\n'));
+  }
+  function saveCard() {
+    if (!CFG.saveEndpoint) return '';
+    if (S.saveToken) return '<div class="card save-card done"><span class="label">SAVED ✓</span><span class="small">We\'ll email your scripts to <b>' + esc(S.email) + '</b> as soon as they\'re written, and your storyboard when it\'s sketched. Your link picks up right where you left off, on any device.</span></div>';
+    return '<div class="card save-card"><span class="label">WHILE YOU WAIT · SAVE YOUR PROGRESS</span><b>We\'ll email you your scripts and storyboard when they\'re in.</b>' +
+      '<span class="small">Plus a link to pick up right where you left off, on any phone or computer.</span>' +
+      '<label class="field">Your email<input type="email" data-in="email" value="' + esc(S.email) + '" placeholder="you@yourbusiness.com" autocomplete="email" inputmode="email"></label>' +
+      '<button class="btn" data-a="saveProgress"' + (UI.saving ? ' disabled' : '') + '>' + (UI.saving ? 'Saving…' : 'Email me my scripts') + '</button></div>';
+  }
 
   // ---------- helpers ----------
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -699,7 +750,7 @@
     UI.scriptsLoading = c[0]; render();
     aiScriptsFor(c).then(function (res) {
       if (res) { S.aiScripts = S.aiScripts || {}; S.aiScripts[c[0]] = res; S.script = 0; UI.scriptsError = null; } else UI.scriptsError = c[0];
-      UI.scriptsLoading = null; save(); render();
+      UI.scriptsLoading = null; save(); render(); if (res) mailScripts(c);
     });
   }
   // Like think(), but keeps going until the work is done (at least ~2 seconds, so it reads).
@@ -1072,7 +1123,7 @@
   };
   function scriptPicker() {
     var c = concept();
-    if (c && UI.scriptsLoading === c[0]) return '<div class="scripts"><div class="thinking" style="min-height:0;border:none;padding:6px 0"><span class="spark" aria-hidden="true"></span><div><div class="now">Writing your scripts</div><div class="small">Three scripts, written for you. This takes about 30 seconds.</div></div></div></div>';
+    if (c && UI.scriptsLoading === c[0]) return '<div class="scripts"><div class="thinking" style="min-height:0;border:none;padding:6px 0"><span class="spark" aria-hidden="true"></span><div><div class="now">Writing your scripts</div><div class="small">Three scripts, written for you. This takes about 30 seconds.</div></div></div></div>' + saveCard();
     var list = scripts(c);
     if (!list.length) {
       if (UI.scriptsError === c[0]) return '<div class="note"><span aria-hidden="true">!</span><span>Our writer hit a snag. Your answers are all saved, so just try again.</span><button class="btn ghost small-btn" style="margin-left:auto" data-a="retryScripts">Try again</button></div>';
@@ -1117,13 +1168,14 @@
 
   function sketchGate() {
     return '<div class="card sketch-gate"><span class="label">SEE IT SKETCHED</span><b>We\'ll draw all six frames of your storyboard.</b>' +
-      '<label class="field">Your email<input type="email" data-in="email" value="' + esc(S.email) + '" placeholder="you@yourbusiness.com" autocomplete="email" inputmode="email"></label>' +
+      (S.saveToken ? '' : '<label class="field">Your email<input type="email" data-in="email" value="' + esc(S.email) + '" placeholder="you@yourbusiness.com" autocomplete="email" inputmode="email"></label>') +
       '<button class="btn" data-a="sketch">Sketch my storyboard</button>' +
       '<p class="small" style="margin:0">We\'ll only use your email to follow up about your spot.</p></div>';
   }
   function sketch(isRedraw) {
     if (UI.sketching) return;
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(S.email.trim())) return toast('Add your email to see the sketches.');
+    if (!validEmail(S.email)) return toast('Add your email to see the sketches.', '!');
+    startSave(true);
     var c = concept(); if (!c || !S.board) return;
     UI.sketching = true; UI.thinking = { lines: ['Reading your six frames', 'Sketching the opening shot', 'Drawing ' + biz() + ' into the story', 'Inking the end card'], i: 0 }; render();
     var tick = setInterval(function () { if (UI.thinking && UI.thinking.i < UI.thinking.lines.length - 1) { UI.thinking.i++; render(); } }, 2500);
@@ -1133,7 +1185,7 @@
       body: JSON.stringify({ email: S.email.trim(), inputs: aiInputs(), concept: { title: c[0], logline: c[1] }, frames: S.board.map(function (f) { return { a: f.a }; }) }) })
       .then(function (r) { clearTimeout(t); return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (x) {
-        if (x.ok && x.d && x.d.url) { S.boardImg = { url: x.d.url, c: c[0] }; if (isRedraw) S.redraws++; return done('Your storyboard is sketched.'); }
+        if (x.ok && x.d && x.d.url) { S.boardImg = { url: x.d.url, c: c[0] }; if (isRedraw) S.redraws++; mailBoard(c, x.d.url); return done('Your storyboard is sketched.' + (S.saveToken ? ' We emailed it to you too.' : '')); }
         var e = x.d && x.d.error;
         done(e === 'not_configured' ? 'Storyboard sketches aren\'t switched on yet.' : (e === 'daily_limit' || e === 'slow_down' ? 'That\'s a lot of sketching for now. Try again later.' : 'Couldn\'t sketch it just now. Try again in a moment.'));
       })
@@ -1458,6 +1510,7 @@
       case 'redraw': if (S.redraws < 2) return sketch(true); return;
       case 'filmShot': return filmShot(+v);
       case 'tease': UI.switchOpen = false; return openTease();
+      case 'saveProgress': return startSave(false);
       case 'writeScripts':
         var wc = concept(); if (!wc) return;
         S.scriptsAsked = wc[0]; save();
@@ -1666,12 +1719,24 @@
     if (document.getElementById('oops')) return;
     var d = document.createElement('div'); d.id = 'oops'; d.className = 'note warn';
     d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:70';
-    d.innerHTML = '<span>Something went wrong.</span><button class="btn ghost" style="margin-left:auto" id="oopsBtn">Start over</button>';
+    d.innerHTML = '<span>Something went wrong. Your progress is saved.</span><button class="btn ghost" style="margin-left:auto" id="oopsBtn">Reload</button>';
     document.body.appendChild(d);
-    document.getElementById('oopsBtn').onclick = function () { try { localStorage.removeItem(KEY); } catch (e) {} location.href = location.pathname; };
+    document.getElementById('oopsBtn').onclick = function () { location.href = location.pathname; };
   });
   try { history.replaceState({ step: S.step }, '', '#' + S.step); } catch (e) {}
   if (/[?&]paid=1/.test(window.location.search) && S.order) { S.step = 'final'; save(); }
 
   render();
+
+  // ?resume=<code> from the email: bring back saved progress, then tidy the address.
+  var rm = window.location.search.match(/[?&]resume=([a-f0-9]{32})/);
+  if (rm && CFG.saveEndpoint && window.fetch) {
+    try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
+    savePost({ action: 'load', token: rm[1] }).then(function (d) {
+      if (!d || !d.state) return;
+      S = Object.assign(blank(), d.state); S.saveToken = rm[1];
+      try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+      render(); window.scrollTo(0, 0); toast('Welcome back! Picking up where you left off.');
+    }).catch(function () { toast('That link didn\'t work. Your progress on this device is still here.', '!'); });
+  }
 })();
