@@ -36,17 +36,17 @@
   };
   var ROUTES = { prime: 'Prime Time', premiere: 'Premiere' };
 
-  var FLOW = ['start', 'strategy', 'direction', 'creative', 'board', 'logo', 'locations', 'camera', 'music', 'voiceover', 'sound', 'versions', 'pay', 'final', 'done'];
+  var FLOW = ['start', 'strategy', 'direction', 'creative', 'logo', 'board', 'locations', 'camera', 'music', 'voiceover', 'sound', 'versions', 'pay', 'final', 'done'];
   var PHASES = {
-    pre:  { name: 'Pre-production', ids: ['strategy', 'direction', 'creative', 'board'] },
-    prod: { name: 'Production', ids: ['logo', 'locations', 'camera'], labels: ['Logo & colors', 'Locations', 'On camera'] },
+    pre:  { name: 'Pre-production', ids: ['strategy', 'direction', 'creative', 'logo', 'board'] },
+    prod: { name: 'Production', ids: ['locations', 'camera'], labels: ['Locations', 'On camera'] },
     post: { name: 'Post-production', ids: ['music', 'voiceover', 'sound', 'versions'], labels: ['Music', 'Voiceover', 'Versions'] }
   };
-  function preLabels() { return prem() ? ['Strategy', 'Direction', 'Big idea', 'Storyboard'] : ['Basics', 'Story & script', 'Storyboard']; }
+  function preLabels() { return prem() ? ['Strategy', 'Direction', 'Big idea', 'Logo', 'Storyboard'] : ['Basics', 'Story & script', 'Logo', 'Storyboard']; }
   function postIds() { return prem() ? ['music', 'voiceover', 'versions'] : ['sound', 'versions']; }
   function postLabels() { return prem() ? ['Music', 'Voiceover', 'Versions'] : ['Music & voice', 'Versions']; }
   function sndStep(w) { return prem() ? w : 'sound'; }
-  function preIds() { return prem() ? ['strategy', 'direction', 'creative', 'board'] : ['strategy', 'creative', 'board']; }
+  function preIds() { return prem() ? ['strategy', 'direction', 'creative', 'logo', 'board'] : ['strategy', 'creative', 'logo', 'board']; }
   function flow() { return prem() ? FLOW.filter(function (x) { return x !== 'sound'; }) : FLOW.filter(function (x) { return ['direction', 'music', 'voiceover'].indexOf(x) < 0; }); }
   function phaseOf(step) { for (var k in PHASES) if (PHASES[k].ids.indexOf(step) > -1) return k; return 'final'; }
 
@@ -224,7 +224,7 @@
     S.step = step; UI.exhausted = false; UI.editScript = false; save(); render(); window.scrollTo(0, 0);
     if (!fromHistory) { try { history.pushState({ step: step }, '', '#' + step); } catch (e) {} }
   }
-  var WRAPS = { board: ['pre', 'logo'], camera: ['prod', 'music'], versions: ['post', 'pay'] };
+  var WRAPS = { board: ['pre', 'locations'], camera: ['prod', 'music'], versions: ['post', 'pay'] };
   function wrapNext(w) { return w[1] === 'music' ? sndStep('music') : w[1]; }
   function next() {
     if (S.step === 'direction' || (S.step === 'strategy' && !prem())) S.dirDone = true;
@@ -633,7 +633,7 @@
       if (fr.length === 6) { S.aiFrames = S.aiFrames || {}; S.aiFrames[c[0]] = fr; }
       if (fr.length === 6 && raw.every(function (f) { return f && typeof f === 'object'; })) {
         S.aiShots = S.aiShots || {};
-        S.aiShots[c[0]] = raw.map(function (f, k) { var by = ['film', 'ai', 'card'].indexOf(f.by) > -1 ? f.by : 'film'; return { shot: fr[k], by: k === 5 ? 'card' : by, how: String(f.how || '').trim().slice(0, 240) }; });
+        S.aiShots[c[0]] = raw.map(function (f, k) { var by = ['film', 'ai', 'card'].indexOf(f.by) > -1 ? f.by : 'film'; return { shot: fr[k], by: k === 5 ? 'card' : by, how: String(f.how || '').trim().slice(0, 240), alt: String(f.alt || '').trim().slice(0, 300) }; });
       }
       return [style, x.s30.trim(), x.s15.trim()];
     }).catch(function () { return tries > 0 ? aiOneScript(c, style, frames, tries - 1) : null; });
@@ -734,7 +734,7 @@
   // ---------- phase takeovers ----------
   var WRAP_TEXT = {
     pre: ['You\'re greenlit!', 'Pre-production is done. Your story is approved and your storyboard is set. Next up: Production.', 'Places, everyone', ''],
-    prod: ['Cut! It\'s in the can.', 'Your logo, locations and scenes are captured. Next: Post-production, where the music and voice come together and your files get cut.', 'Into the edit suite', ''],
+    prod: ['Cut! It\'s in the can.', 'Your locations and scenes are captured. Next: Post-production, where the music and voice come together and your files get cut.', 'Into the edit suite', ''],
     post: ['That\'s a wrap!', 'Every creative call is made. Now let\'s make it real.', 'Create my spot', 'Payment is on the next screen.']
   };
   function lockPhase(phase) {
@@ -1008,13 +1008,14 @@
         (UI.editScript ? '<textarea class="script-edit" rows="12" data-in="scriptText">' + esc(txt) + '</textarea>' : renderScript(txt)) + '<div id="w30">' + wordGuide(spoken(txt), 30) + '</div></div>' +
         '<div class="script-sel"><div class="row"><span class="label">:15 · TV AND SOCIAL</span><span id="t15">' + timeChip(spoken(t15), 15) + '</span></div>' +
         (UI.editScript ? '<textarea class="script-edit" rows="8" data-in="scriptText15">' + esc(t15) + '</textarea><p class="small" style="margin:0">Keep the layout: scene lines start with INT. or EXT., and each speaker\'s name goes in CAPS on its own line above their words.</p><button class="pick-btn" data-a="doneEdit">Done editing</button>' : renderScript(t15)) + '<div id="w15">' + wordGuide(spoken(t15), 15) + '</div></div>' +
-        (UI.editScript ? '' : (UI.tweakOpen || UI.rewriting ? tweakPanel() : '<div class="row" style="justify-content:flex-start;gap:8px"><button class="pick-btn" data-a="editScript">Edit</button><button class="pick-btn" data-a="openTweak">Tweak</button></div>')) + '</div>' +
+        (UI.editScript ? '' : (UI.tweakOpen || UI.rewriting ? tweakPanel() : '<div class="row" style="justify-content:flex-start;gap:8px"><button class="pick-btn" data-a="editScript">Edit</button><button class="pick-btn" data-a="openTweak">Tweak</button></div>')) +
+        '<p class="small" style="margin:0">You can keep editing until you create your spot. The scenes are a guide, not a test: if you can\'t film something exactly as written, we\'ll give you easy alternatives.</p></div>' +
         '<button class="back-link" data-a="unselect">‹ Back to scripts</button>';
     } else if (c) {
       body = '<div class="selected"><span class="label">CONCEPT SELECTED · STEP 1 OF 2 ✓</span><b>' + esc(c[0]) + '</b><span class="sel-log">' + esc(c[1]) + '</span>' +
         '</div><button class="back-link" data-a="unpick">‹ Back to concepts</button>' +
         (S.scriptsAsked === c[0] || (S.aiScripts && S.aiScripts[c[0]])
-          ? '<div class="step-head"><span class="label">STEP 2 OF 2 · CHOOSE THE SCRIPT</span><span class="small">Same concept, same scenes. Three ways to tell it, each in a :30 and a :15. You can tweak it after you choose.</span></div>' + scriptPicker()
+          ? '<div class="step-head"><span class="label">STEP 2 OF 2 · CHOOSE THE SCRIPT</span><span class="small">Three ways to tell it, each in a :30 and a :15. <b>Nothing is final:</b> after you choose, you can edit any word or ask for a tweak, right up until you create your spot.</span></div>' + scriptPicker()
           : '<div class="card write-gate"><span class="label">STEP 2 OF 2 · THE SCRIPT</span><b>Happy with "' + esc(c[0]) + '"?</b><span class="small">Our writer will draft three scripts for this concept, each in a :30 and a :15.</span><button class="btn" data-a="writeScripts">Write my scripts</button></div>');
     } else {
       var list = pageItems();
@@ -1038,7 +1039,7 @@
     }
     return '<section class="' + cls() + '">' + top(routeChip()) + stage('pre', 2) +
       head(title, prem() ? 'You\'re the creative director. Pick an idea, then choose how it\'s told.' : 'Pick a story, then choose how it\'s told.') +
-      recap() + exclusive() + '<div class="stack">' + body + '</div></section>' + foot('NEXT IN PRE-PRODUCTION', 'Your storyboard', 'Next');
+      recap() + exclusive() + '<div class="stack">' + body + '</div></section>' + foot('NEXT IN PRE-PRODUCTION', 'Your logo', 'Next');
   };
   function scriptPicker() {
     var c = concept();
@@ -1052,7 +1053,7 @@
       return '<div class="script-opt card"><div class="row"><span class="label">SCRIPT ' + (i + 1) + ' · ' + esc(s[0].toUpperCase()) + ' · :30</span>' + timeChip(spoken(s[1]), 30) + '</div>' +
         renderScript(s[1]) +
         '<details class="s15"><summary><span class="label">SEE THE :15 VERSION</span>' + timeChip(spoken(s[2]), 15) + '</summary>' + renderScript(s[2]) + '</details>' +
-        '<button class="pick-btn" data-a="selectScript" data-v="' + i + '">Choose this script</button></div>';
+        '<div class="row" style="justify-content:flex-start;gap:14px"><button class="pick-btn" data-a="selectScript" data-v="' + i + '">Choose this script</button><button class="link" data-a="selectEdit" data-v="' + i + '">Choose and edit</button></div></div>';
     }).join('') + '</div>';
   }
 
@@ -1068,7 +1069,8 @@
       var fixed = i === 2 || i === 5;
       var bg = img ? 'background-color:#EEE;background-image:url(' + esc(img) + ');background-size:200% 300%;background-position:' + (i % 2) * 100 + '% ' + Math.floor(i / 2) * 50 + '%;color:#1B1A16'
         : 'background:' + colors[i] + (i === 5 ? ';border:1px dashed #B8AE98;color:#1B1A16' : '');
-      return '<div class="frame"><div class="pic' + (img ? ' sketch' : '') + '" style="' + bg + '"><span class="tc">' + times[i] + '</span>' + (fixed ? '<span title="Keeps the concept on track">🔒</span>' : '') + '</div>' +
+      var lg = i === 5 && logoUrl() ? '<img class="end-logo" src="' + logoUrl() + '" alt="Your logo">' : '';
+      return '<div class="frame"><div class="pic' + (img ? ' sketch' : '') + '" style="' + bg + '"><span class="tc">' + times[i] + '</span>' + (fixed ? '<span title="Keeps the concept on track">🔒</span>' : '') + lg + '</div>' +
         '<label class="mini">WHAT WE SEE<textarea rows="2" data-board="' + i + '" data-k="a"' + (fixed ? ' readonly' : '') + '>' + esc(f.a) + '</textarea></label>' +
         '<label class="mini">WHAT WE HEAR<textarea rows="2" data-board="' + i + '" data-k="v">' + esc(f.v) + '</textarea></label></div>';
     }).join('');
@@ -1114,15 +1116,16 @@
     var sw = S.colors.map(function (c, i) {
       return '<label class="swatch"><input type="color" data-color="' + i + '" value="' + esc(c) + '" aria-label="Brand color ' + (i + 1) + '"><span>' + esc(c.toUpperCase()) + '</span></label>';
     }).join('') + (S.colors.length < 6 ? '<button class="drop" style="min-height:44px;height:44px" data-a="addColor" aria-label="Add a color">+</button>' : '');
-    return '<section class="' + cls() + '">' + top(routeChip()) + phaseBanner(['GREENLIT ✓', 'Story and storyboard approved.']) + stage('prod', 0) +
-      head('Your logo and colors', 'Upload once. We\'ll use them on every spot you make.') +
-      '<div class="card"><span class="label">YOUR LOGO</span><div class="logo-row"><div class="logo-box">' + (media.logo ? '<img src="' + media.logo + '" alt="Your logo">' : '<span class="label">' + (S.logoDone ? '✓' : 'LOGO') + '</span>') + '</div>' +
+    return '<section class="' + cls() + '">' + top(routeChip()) + stage('pre', 0) +
+      head('Your logo and colors', 'Upload once. Your logo goes on the end of your storyboard and every version of your spot.') +
+      '<div class="card"><span class="label">YOUR LOGO</span><div class="logo-row"><div class="logo-box">' + (logoUrl() ? '<img src="' + logoUrl() + '" alt="Your logo">' : '<span class="label">' + (S.logoDone ? '✓' : 'LOGO') + '</span>') + '</div>' +
         '<label class="drop" style="flex:1;min-height:56px">' + (S.logoDone ? 'Replace logo' : 'Upload your logo') + '<input type="file" accept="image/*" data-file="logo"></label></div>' +
         '<p class="small" style="margin:0">A PNG with a transparent background looks best.</p></div>' +
       '<div class="card"><span class="label">YOUR COLORS</span><div class="swatches">' + sw + '</div>' +
         '<label class="field">Add a color by hex code<input id="hexIn" placeholder="#1F3B5C" autocomplete="off"></label><p class="small" style="margin:0">Pantone numbers are matched to the closest on-screen color.</p></div>' +
-      '</section>' + foot('NEXT IN PRODUCTION', 'Film locations', 'Next');
+      '</section>' + foot('NEXT IN PRE-PRODUCTION', 'Your storyboard', 'Next');
   };
+  function logoUrl() { return media.logo || S.logoThumb || ''; }
 
   // The shot plan comes from the script the guest chose: which shots, in what order, filmed or AI-made.
   // Template stories (no AI shot plan) fall back to a simple four-shot list.
@@ -1130,14 +1133,14 @@
   function sizeOf(t) { var m = String(t).match(/^\s*(WIDE|MEDIUM|CLOSE[- ]?UP)\b\s*[:.\-–—]*\s*/i); return m ? [m[1].toUpperCase().replace(' ', '-').replace('CLOSEUP', 'CLOSE-UP'), String(t).slice(m[0].length)] : ['', String(t)]; }
   function shotPlan() {
     var c = concept(), sh = c && S.aiShots && S.aiShots[c[0]];
-    if (sh) return sh.map(function (f, i) { var sz = sizeOf(f.shot); return { i: i, by: f.by === 'ai' && S.pkg === 'screentest' ? 'film' : f.by, size: sz[0], title: sz[1].charAt(0).toUpperCase() + sz[1].slice(1), text: '', how: f.how }; });
+    if (sh) return sh.map(function (f, i) { var sz = sizeOf(f.shot); return { i: i, by: f.by === 'ai' && S.pkg === 'screentest' ? 'film' : f.by, size: sz[0], title: sz[1].charAt(0).toUpperCase() + sz[1].slice(1), text: '', how: f.how, alt: f.alt }; });
     var fr = boardFrames();
     return [
       { i: 0, by: 'ai', size: '', title: 'The opener', text: 'The attention-grabbing first few seconds, made by AI from your idea.', frame: fr && fr[0] },
-      { i: 1, by: 'film', size: 'WIDE', title: 'Your place', text: 'Your building, sign or entrance.', how: 'Prop the phone across the street, start the 10-second timer and step out of the way. Or hand it to a helper.' },
-      { i: 2, by: 'film', size: 'MEDIUM', title: 'Your team at work', text: 'Hands busy, faces relaxed. Real work beats posing.', how: 'Stand about six feet back. Ask them to keep working and ignore you.' },
-      { i: 3, by: 'film', size: 'CLOSE-UP', title: 'The detail', text: 'Tools, product, or the finished job, up close.', how: 'Get close, hold still, and let your hands do the moving. Near a window is best.' },
-      { i: 4, by: 'film', size: 'MEDIUM', title: 'The payoff', text: 'A happy customer, or a before-and-after.', how: 'A customer who loves you, a handshake, or the finished job. Ask permission first.' },
+      { i: 1, by: 'film', size: 'WIDE', title: 'Your place', text: 'Your building, sign or entrance.', how: 'Prop the phone across the street, start the 10-second timer and step out of the way. Or hand it to a helper.', alt: 'Your sign up close, your front door opening, or your truck pulling in.' },
+      { i: 2, by: 'film', size: 'MEDIUM', title: 'Your team at work', text: 'Hands busy, faces relaxed. Real work beats posing.', how: 'Stand about six feet back. Ask them to keep working and ignore you.', alt: 'Just your own hands at work, or you walking through your space.' },
+      { i: 3, by: 'film', size: 'CLOSE-UP', title: 'The detail', text: 'Tools, product, or the finished job, up close.', how: 'Get close, hold still, and let your hands do the moving. Near a window is best.', alt: 'A photo of your product or finished work works too.' },
+      { i: 4, by: 'film', size: 'MEDIUM', title: 'The payoff', text: 'A happy customer, or a before-and-after.', how: 'A customer who loves you, a handshake, or the finished job. Ask permission first.', alt: 'A before-and-after, a thank-you card, or you smiling at the camera.' },
       { i: 5, by: 'ai', size: '', title: 'The closer', text: 'Calls back the opener, then lands your logo and call to action.', frame: fr && fr[5] }
     ];
   }
@@ -1161,13 +1164,15 @@
       var tile = m && m.thumb ? '<img src="' + m.thumb + '" alt="">' : '<div class="ph">' + (has ? (m && m.kind === 'video' ? '▶ CLIP' : 'ADDED ✓') : 'SHOT ' + n) + '</div>';
       return '<div class="loc' + (has ? ' ok' : '') + '"><div class="loc-tile">' + tile + '</div><div class="loc-body"><span class="label">YOU FILM' + (r.size ? ' · ' + esc(r.size) : '') + ' · PHONE SIDEWAYS</span><b>' + esc(r.title) + '</b>' + (r.text ? '<span class="small">' + esc(r.text) + '</span>' : '') +
         (r.how ? '<span class="howto">' + esc(r.how) + '</span>' : '') +
+        '<button class="alt-link" data-a="altShot" data-v="' + i + '">Need another option?</button>' +
         (UI.shotErr && UI.shotErr[i] ? '<span class="timing over">' + esc(UI.shotErr[i]) + '</span>' : S.shotNotes[i] ? '<span class="timing near">' + esc(S.shotNotes[i]) + '</span>' : '') +
         '<div class="shot-btns"><button class="btn small-btn" data-a="filmShot" data-v="' + i + '">' + (has ? 'Film again' : 'Film it') + '</button>' +
         '<label class="link">' + (has ? 'or replace from camera roll' : 'or upload') + '<input type="file" class="hidden-file" accept="image/*,video/*" data-file="shot" data-i="' + i + '"></label></div></div></div>';
     }).join('');
     var upsell = basic && S.aiShots && concept() && S.aiShots[concept()[0]] ? aiRow('AI-made moments', 'Two short AI scenes that make your spot stand out.', '', true) : '';
-    return '<section class="' + cls() + '">' + top(routeChip()) + stage('prod', 1) +
+    return '<section class="' + cls() + '">' + top(routeChip()) + phaseBanner(['GREENLIT ✓', 'Story and storyboard approved.']) + stage('prod', 0) +
       head('Film locations', 'Your shot list, written from your script. You film ' + shotsNeeded() + ' short shots, about 5 seconds each, phone sideways. We clean them up: steadier, sharper and color-matched.') +
+      '<div class="note"><span aria-hidden="true">✦</span><span><b>Don\'t have everything exactly as scripted?</b> That\'s normal. These shots are a guide, not a test. Film what you have, use the backup ideas under each shot, and we\'ll make it work.</span></div>' +
       '<div class="shotlist"><span class="label">' + shotsFilmed() + ' OF ' + shotsNeeded() + ' SHOTS FILMED</span>' + upsell + rows + '</div>' +
       '<div class="card"><span class="label">EXTRA FOOTAGE · OPTIONAL</span><label class="drop">' + (S.extras ? S.extras + ' added · add more' : '+ Add more photos or clips') + '<input type="file" accept="image/*,video/*" multiple data-file="extra"></label></div>' +
       (media.warn ? warnBox('', media.warn) : '') +
@@ -1198,7 +1203,7 @@
         (d && d !== true ? '<span class="timing ' + tm[0] + '">' + esc(tm[1]) + '</span>' : '') +
         '<button class="btn' + (now ? '' : ' ghost') + '" data-a="roll" data-v="' + i + '">' + (d ? 'Retake' : (now ? 'Roll camera' : 'Record this one')) + '</button></div>';
     }).join('');
-    return '<section class="' + cls() + '">' + top(routeChip()) + stage('prod', 2) +
+    return '<section class="' + cls() + '">' + top(routeChip()) + stage('prod', 1) +
       head('You on camera', done === sc.length ? 'All four scenes are in the can. You were great.' : 'Four tiny scenes. Your lines show up on screen, so there\'s nothing to memorize.') +
       intro + '<div class="stack">' + list + '</div>' +
       '<p class="small" style="margin:0">Not feeling it today? Skip it. We\'ll build your spot from your locations and voiceover.</p>' +
@@ -1415,10 +1420,12 @@
         if (isAIConcept(wc[0])) { render(); scrollStack(); return loadScripts(wc); }
         return think(['Reading "' + wc[0] + '"', 'Writing three scripts'], function () { setTimeout(scrollStack, 0); });
       case 'retryScripts': UI.scriptsError = null; return loadScripts(concept());
-      case 'selectScript': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.selected = true; S.board = null; save(); render(); scrollStack(); return toast('Concept and script selected. A producer\'s first big call.');
+      case 'selectScript': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.selected = true; S.board = null; save(); render(); scrollStack(); return toast('Concept and script selected!');
       case 'script': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.board = null; save(); return render();
-      case 'select': S.selected = true; S.board = null; save(); render(); window.scrollTo(0, 0); return toast('Selected. A producer\'s first big call.');
+      case 'select': S.selected = true; S.board = null; save(); render(); window.scrollTo(0, 0); return toast('Selected!');
       case 'unselect': S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; UI.tweakOpen = false; save(); render(); return scrollStack();
+      case 'selectEdit': S.script = +v; S.rewriteHist = []; S.selected = true; S.board = null; UI.tweakOpen = false; UI.editScript = true; S.scriptText = scriptText(); S.scriptText15 = scriptText15(); save(); render(); scrollStack(); return toast('Concept and script selected! Edit away.');
+      case 'altShot': return openAlt(+v);
       case 'editScript': UI.tweakOpen = false; UI.editScript = true; S.scriptText = scriptText(); S.scriptText15 = scriptText15(); save(); return render();
       case 'doneEdit': UI.editScript = false; S.board = null; save(); return render();
       case 'openTweak': UI.tweakOpen = true; return render();
@@ -1480,6 +1487,16 @@
       el.remove();
       if (t && t.getAttribute('data-t') === 'go') { resetCreative(); S.route = 'premiere'; S.pkg = 'directors'; save(); go('strategy'); }
     });
+  }
+  function openAlt(i) {
+    var r = filmRows().filter(function (x) { return x.i === i; })[0]; if (!r) return;
+    var el = document.createElement('div'); el.className = 'wrap-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    el.innerHTML = '<div class="wrap-card tease-card"><span class="label" style="color:#F2B33D">ANOTHER OPTION</span><h2>' + esc(r.title) + '</h2>' +
+      (r.alt ? '<p>' + esc(r.alt) + '</p>' : '') +
+      '<p>Or upload any photo or clip that\'s close. The script is a guide, not a test. We\'ll make it work.</p>' +
+      '<button class="btn" data-t="ok">Got it</button></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', function (e) { if (e.target === el || e.target.closest('[data-t]')) el.remove(); });
   }
   function filmShot(i) {
     var rows = filmRows(), k = 0, r = rows.filter(function (x, j) { if (x.i === i) k = j; return x.i === i; })[0]; if (!r) return;
@@ -1549,7 +1566,7 @@
     if (!t.hasAttribute('data-file') || !t.files || !t.files.length) return;
     var kind = t.getAttribute('data-file'), file = t.files[0];
     media.warn = '';
-    if (kind === 'logo') { S.logoDone = true; thumb(file, 160, function (url) { media.logo = url; render(); }); }
+    if (kind === 'logo') { S.logoDone = true; thumb(file, 160, function (url) { media.logo = url; S.logoThumb = url; save(); render(); }); }
     if (kind === 'shot') {
       var i = t.getAttribute('data-i');
       t.value = '';

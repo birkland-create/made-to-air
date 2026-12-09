@@ -123,9 +123,10 @@ if ($task === 'ideas') {
           . 'Return: {"frames":["","","","","",""],"script":{"style":"' . $style . '","s30":"","s15":""}}'
         : "Also write \"frames\": the 6 storyboard shots for this script, in the order the idea needs. Each has: \"shot\" (one short line of what we SEE, starting with WIDE, MEDIUM or CLOSE-UP), "
           . "\"by\" (\"film\" if the owner films it on a phone, " . ($basic ? "" : "\"ai\" if it's one of the AI-made moments, ") . "\"card\" for the logo and call-to-action end card), "
-          . "and \"how\" (for film shots only: one friendly sentence telling a non-filmmaker how to get it, e.g. where to stand, phone sideways, prop the phone and use the 10-second timer, or ask someone to hold it). "
+          . "and \"how\" (for film shots only: one friendly sentence telling a non-filmmaker how to get it, e.g. where to stand, phone sideways, prop the phone and use the 10-second timer, or ask someone to hold it), "
+          . "and \"alt\" (for film shots only: one or two easy backups if the people, place or props in the shot aren't available, e.g. no family on hand, no dinner table). "
           . "Frame 6 is the card. Use 3 or 4 film shots" . ($basic ? " and no AI shots" : " and 1 or 2 AI shots") . ". Film shots must be things a business owner can really film in a few minutes.\n"
-          . 'Return: {"frames":[{"shot":"","by":"film","how":""}],"script":{"style":"' . $style . '","s30":"","s15":""}}')
+          . 'Return: {"frames":[{"shot":"","by":"film","how":"","alt":""}],"script":{"style":"' . $style . '","s30":"","s15":""}}')
       : 'Return: {"script":{"style":"' . $style . '","s30":"","s15":""}}');
   $maxTokens = 3000;
 } elseif ($task === 'rewrite') {

@@ -501,3 +501,14 @@ body.noscroll { overflow: hidden; }
 /* Next waits until the step is filled in */
 .btn.wait { background: #E9E2D2; color: #8C8576; }
 .theme-premiere .btn.wait { background: #3A362E; color: #8C8576; }
+
+/* Backup ideas under each shot; logo on the storyboard end card */
+details.alt { font-size: 13px; }
+details.alt summary { cursor: pointer; color: #8A5A00; font-weight: 600; }
+details.alt span { display: block; margin-top: 6px; line-height: 1.45; }
+.theme-premiere details.alt summary { color: #F2B33D; }
+.pic { position: relative; }
+.end-logo { position: absolute; left: 50%; top: 50%; -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); max-width: 60%; max-height: 50%; object-fit: contain; }
+
+.alt-link { align-self: flex-start; background: none; border: 0; padding: 2px 0; font-size: 13px; font-style: italic; color: #6B6455; text-decoration: underline; text-underline-offset: 2px; }
+.theme-premiere .alt-link { color: #BDB4A3; }
