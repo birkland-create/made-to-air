@@ -1656,9 +1656,11 @@
     save(); render();
   });
 
+  // ?reset=1 never wipes silently: it asks first if there's progress, then removes itself from the address either way.
   if (/[?&]reset=1/.test(window.location.search)) {
-    try { localStorage.removeItem(KEY); } catch (e) {} S = blank();
-    try { history.replaceState(null, '', window.location.pathname + window.location.hash); } catch (e) {}
+    var hasWork = !!(S.business || S.story !== -1 || S.idea || S.selected);
+    try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
+    if (!hasWork || window.confirm('Start over? This clears your answers, stories and scripts.')) { try { localStorage.removeItem(KEY); } catch (e) {} S = blank(); }
   }
   window.addEventListener('error', function () {
     if (document.getElementById('oops')) return;
