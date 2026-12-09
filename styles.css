@@ -521,3 +521,14 @@ details.alt span { display: block; margin-top: 6px; line-height: 1.45; }
 /* Premiere: the footer button keeps one dark color; the words turn from grey to gold when the step is complete */
 .theme-premiere .foot .btn, .theme-premiere .foot .btn.wait { background: #3A362E; color: #F2B33D; }
 .theme-premiere .foot .btn.wait { color: #8C8576; }
+
+/* Shot sheet before the phone's camera opens */
+.shot-sheet { max-width: 360px; }
+.shot-sheet .btn { align-self: stretch; text-align: center; }
+.shot-sheet .link { color: #F2D27A; align-self: center; }
+.shot-tips { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6; color: #E8E1D2; }
+.mini-frame { align-self: center; width: 160px; height: 90px; border: 2px solid #FBF8F1; border-radius: 6px; position: relative; }
+.mini-frame span { position: absolute; border: 2px dashed #F2B33D; border-radius: 4px; }
+.mini-frame.wide span { left: 30%; right: 30%; top: 32%; bottom: 22%; }
+.mini-frame.medium span { left: 22%; right: 22%; top: 20%; bottom: 10%; }
+.mini-frame.close span { left: 10%; right: 10%; top: 10%; bottom: 10%; }

@@ -845,14 +845,25 @@
     startCam(o.cam || 'user');
   }
   // iPhones often ignore a gentle "back camera please", so ask for it exactly first, then fall back.
-  function startCam(facing) {
+  function startCam(facing, flipping) {
     var r = REC; if (!r) return;
+    var prevId = r.stream && r.stream.getVideoTracks()[0] && r.stream.getVideoTracks()[0].getSettings ? r.stream.getVideoTracks()[0].getSettings().deviceId : '';
     if (r.stream) { r.stream.getTracks().forEach(function (t) { t.stop(); }); r.stream = null; }
     r.facing = facing; r.el.classList.toggle('back', facing === 'environment');
     var size = { width: { ideal: 1280 }, height: { ideal: 720 } };
     function ask(fm) { return navigator.mediaDevices.getUserMedia({ video: { facingMode: fm, width: size.width, height: size.height }, audio: true }); }
     ask({ exact: facing }).catch(function () { return ask(facing); }).then(function (s) {
       if (REC !== r) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+      var id = s.getVideoTracks()[0] && s.getVideoTracks()[0].getSettings ? s.getVideoTracks()[0].getSettings().deviceId : '';
+      // Same camera came back? Pick a different one by its device id.
+      if (flipping && prevId && id === prevId && navigator.mediaDevices.enumerateDevices) {
+        return navigator.mediaDevices.enumerateDevices().then(function (ds) {
+          var cams = ds.filter(function (d) { return d.kind === 'videoinput' && d.deviceId !== prevId; });
+          if (!cams.length) { r.stream = s; r.phase = 'ready'; return recRender(); }
+          s.getTracks().forEach(function (t) { t.stop(); });
+          return navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: cams[0].deviceId }, width: size.width, height: size.height }, audio: true }).then(function (s2) { r.stream = s2; r.phase = 'ready'; recRender(); });
+        });
+      }
       r.stream = s; r.phase = 'ready'; recRender();
     }).catch(function () { if (REC === r) { r.phase = 'fallback'; recRender(); } });
   }
@@ -898,7 +909,7 @@
     var a = t.getAttribute('data-r'), r = REC;
     if (a === 'close') return closeRecorder();
     if (a === 'helper') { r.helper = !r.helper; return recRender(); }
-    if (a === 'flip') { r.phase = 'ask'; recRender(); return startCam(r.facing === 'environment' ? 'user' : 'environment'); }
+    if (a === 'flip') { r.phase = 'ask'; recRender(); return startCam(r.facing === 'environment' ? 'user' : 'environment', true); }
     if (a === 'start' || a === 'timer') {
       var lean = a === 'timer'; r.phase = 'count'; r.left = lean ? 10 : 3; recRender();
       var cd = setInterval(function () { if (!REC) return clearInterval(cd); r.left--; if (r.left > 0) return recRender(); clearInterval(cd); startRec(); }, lean ? 1000 : 800);
@@ -1531,9 +1542,36 @@
     document.body.appendChild(el);
     el.addEventListener('click', function (e) { if (e.target === el || e.target.closest('[data-t]')) el.remove(); });
   }
+  function keepShotFile(i, file) {
+    clipCheck(file, function (res) {
+      if (!S.shotNotes) S.shotNotes = {};
+      UI.shotErr = UI.shotErr || {};
+      if (!res.ok) { UI.shotErr[i] = res.msg; return render(); }
+      UI.shotErr[i] = '';
+      var item = { kind: isVideo(file) ? 'video' : 'photo', file: file }; media.shots[i] = item; S.shotsDone[i] = true; S.shotNotes[i] = res.note || '';
+      if (item.kind === 'photo') thumb(file, 240, function (u) { item.thumb = u; if (S.step === 'locations') render(); });
+      save(); render(); toast('Shot added.');
+    });
+  }
+  // "Film it" shows the shot's directions, then opens the phone's own camera app: full screen, sideways, back camera.
   function filmShot(i) {
     var rows = filmRows(), k = 0, r = rows.filter(function (x, j) { if (x.i === i) k = j; return x.i === i; })[0]; if (!r) return;
     var fsz = /WIDE/.test(r.size) ? 'wide' : /CLOSE/.test(r.size) ? 'close' : 'medium';
+    var el = document.createElement('div'); el.className = 'wrap-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    el.innerHTML = '<div class="wrap-card tease-card shot-sheet"><span class="label" style="color:#F2B33D">SHOT ' + (k + 1) + (r.size ? ' · ' + esc(r.size) : '') + '</span><h2>' + esc(r.title) + '</h2>' +
+      '<div class="mini-frame ' + fsz + '" aria-hidden="true"><span></span></div>' +
+      (r.how ? '<p>' + esc(r.how) + '</p>' : '') +
+      '<ul class="shot-tips"><li>Turn your phone sideways.</li><li>Hold still for about 5 seconds.</li><li>Ran long? No problem. We trim the empty parts.</li></ul>' +
+      '<label class="btn">Open camera<input type="file" class="hidden-file" accept="video/*" capture="environment"></label>' +
+      '<button class="link" data-t="guided">Use the guided camera (timer and helper mode)</button><button class="link" data-t="close">Not now</button></div>';
+    document.body.appendChild(el);
+    el.addEventListener('change', function (e) { var f = e.target.files && e.target.files[0]; el.remove(); if (f) keepShotFile(String(i), f); });
+    el.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-t]'); if (!t && e.target !== el) return;
+      el.remove(); if (t && t.getAttribute('data-t') === 'guided') guidedShot(i, r, k, fsz);
+    });
+  }
+  function guidedShot(i, r, k, fsz) {
     openRecorder({ kind: 'video', shot: true, cam: 'environment', frame: fsz, guide: SIZE_GUIDE[fsz], title: 'SHOT ' + (k + 1) + (r.size ? ' · ' + r.size : ''), direction: (r.size || 'Your shot') + ' · phone sideways', line: r.title, est: 5, tip: r.how || 'Hold still and let the action happen.', max: 6,
       onKeep: function (blob, d, note) { media.shots[i] = { kind: 'video', file: blob }; S.shotsDone[i] = true; if (UI.shotErr) UI.shotErr[i] = ''; if (!S.shotNotes) S.shotNotes = {}; S.shotNotes[i] = note || ''; media.warn = ''; save(); render(); } });
   }
@@ -1600,19 +1638,7 @@
     var kind = t.getAttribute('data-file'), file = t.files[0];
     media.warn = '';
     if (kind === 'logo') { S.logoDone = true; thumb(file, 160, function (url) { media.logo = url; S.logoThumb = url; save(); render(); }); }
-    if (kind === 'shot') {
-      var i = t.getAttribute('data-i');
-      t.value = '';
-      return clipCheck(file, function (res) {
-        if (!S.shotNotes) S.shotNotes = {};
-        UI.shotErr = UI.shotErr || {};
-        if (!res.ok) { UI.shotErr[i] = res.msg; return render(); }
-        UI.shotErr[i] = '';
-        var item = { kind: isVideo(file) ? 'video' : 'photo', file: file }; media.shots[i] = item; S.shotsDone[i] = true; S.shotNotes[i] = res.note || '';
-        if (item.kind === 'photo') thumb(file, 240, function (u) { item.thumb = u; if (S.step === 'locations') render(); });
-        save(); render();
-      });
-    }
+    if (kind === 'shot') { var i = t.getAttribute('data-i'); t.value = ''; return keepShotFile(i, file); }
     if (kind === 'extra') {
       var files = Array.prototype.slice.call(t.files, 0, 20), left = files.length, longOnes = 0;
       t.value = '';
@@ -1630,7 +1656,10 @@
     save(); render();
   });
 
-  if (/[?&]reset=1/.test(window.location.search)) { try { localStorage.removeItem(KEY); } catch (e) {} S = blank(); }
+  if (/[?&]reset=1/.test(window.location.search)) {
+    try { localStorage.removeItem(KEY); } catch (e) {} S = blank();
+    try { history.replaceState(null, '', window.location.pathname + window.location.hash); } catch (e) {}
+  }
   window.addEventListener('error', function () {
     if (document.getElementById('oops')) return;
     var d = document.createElement('div'); d.id = 'oops'; d.className = 'note warn';
