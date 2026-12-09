@@ -14,9 +14,10 @@ window.MTA_CONFIG = {
   // Saves progress under an emailed link and emails scripts and storyboards.
   saveEndpoint: 'api/save.php',
 
-  // Add-on prices (dollars). Each package includes some versions (Screen Test 1, On-Air 4, Director's Cut 6).
-  extraVersionPrice: 49,
-  spanishPrice: 149,
+  // Add-on prices (dollars). Every package makes the spot for TV or for social; the other one is an add-on.
+  otherFormatPrice: 49,
+  spanishPrice: 99,
+  subtitlesPrice: 49,
 
   // Stripe Payment Links (public URLs from the Stripe dashboard). Leave blank until set up.
   paymentLinks: {
