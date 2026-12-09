@@ -23,7 +23,7 @@
   'use strict';
 
   var CFG = window.MTA_CONFIG || { testMode: true, paymentLinks: {}, claimed: [] };
-  var KEY = 'mta.v4', CLAIMS_KEY = 'mta.claims';
+  var KEY = 'mta.v5', CLAIMS_KEY = 'mta.claims';
   var WPS = 2.5; // spoken words per second for timing estimates
 
   var PACKAGES = {
@@ -42,7 +42,9 @@
     prod: { name: 'Production', ids: ['logo', 'locations', 'camera'], labels: ['Logo & colors', 'Locations', 'On camera'] },
     post: { name: 'Post-production', ids: ['music', 'voiceover', 'titles', 'versions'], labels: ['Music', 'Voiceover', 'Titles', 'Versions'] }
   };
-  function preLabels() { return ['Strategy', 'Direction', prem() ? 'Big idea' : 'Story & script', 'Storyboard']; }
+  function preLabels() { return prem() ? ['Strategy', 'Direction', 'Big idea', 'Storyboard'] : ['Strategy', 'Story & script', 'Storyboard']; }
+  function preIds() { return prem() ? ['strategy', 'direction', 'creative', 'board'] : ['strategy', 'creative', 'board']; }
+  function flow() { return prem() ? FLOW : FLOW.filter(function (x) { return x !== 'direction'; }); }
   function phaseOf(step) { for (var k in PHASES) if (PHASES[k].ids.indexOf(step) > -1) return k; return 'final'; }
 
   var GOALS = [['calls', 'Get more calls'], ['visits', 'Get more visits'], ['offer', 'Promote an offer'], ['trust', 'Build trust'], ['new', 'Announce something new'], ['other', 'Other']];
@@ -114,7 +116,7 @@
       audience: [], audienceOther: '', insight: '', goal: '', goalOther: '',
       message: '', feeling: 'Relieved', feelingOther: '', action: 'Call us', actionOther: '', ctaDetail: '',
       tone: '', toneOther: '', world: 0, humor: 1, wish: '', musts: [], mustsOther: '', dirDone: false,
-      page: 0, story: -1, idea: '', script: 0, scriptText: '', seen: '', selected: false,
+      page: 0, story: -1, idea: '', script: 0, scriptText: '', scriptText15: '', seen: '', selected: false, ai: null, aiScripts: {},
       locks: {}, board: null,
       colors: ['#1F3B5C', '#E07A2E', '#F4EFE6'], logoDone: false,
       shotsDone: {}, takes: {}, extras: 0,
@@ -126,7 +128,7 @@
   }
   var S = load();
   var media = { logo: null, shots: {}, extras: [], takes: {}, voice: null, warn: '' }; // this visit only
-  var UI = { thinking: null, exhausted: false, switchOpen: false, editScript: false };
+  var UI = { thinking: null, exhausted: false, switchOpen: false, editScript: false, scriptsLoading: null };
 
   function load() {
     try { var raw = localStorage.getItem(KEY); if (raw) return Object.assign(blank(), JSON.parse(raw)); } catch (e) {}
@@ -148,7 +150,7 @@
   function marketName() { return S.market.trim().split(',')[0] || 'your market'; }
   function pkg() { return PACKAGES[S.pkg]; }
   function prem() { return S.route === 'premiere'; }
-  function idx() { return FLOW.indexOf(S.step); }
+  function idx() { return flow().indexOf(S.step); }
   function rounds() { var r = pkg().rounds; return r + ' revision round' + (r > 1 ? 's' : ''); }
   function routeChip() { return ROUTES[S.route].toUpperCase() + ' · ' + pkg().name.toUpperCase(); }
   function pressed(b) { return ' aria-pressed="' + (b ? 'true' : 'false') + '"'; }
@@ -202,16 +204,16 @@
   }
   var WRAPS = { board: ['pre', 'logo'], camera: ['prod', 'music'], versions: ['post', 'pay'] };
   function next() {
-    if (S.step === 'direction') S.dirDone = true;
-    var w = WRAPS[S.step];
+    if (S.step === 'direction' || (S.step === 'strategy' && !prem())) S.dirDone = true;
+    var w = WRAPS[S.step], F = flow();
     if (w && !S.order) { showWrap(w[0], w[1]); return; }
-    if (S.order && FLOW.indexOf(S.step) < FLOW.indexOf('pay')) return go('final');
-    go(FLOW[Math.min(idx() + 1, FLOW.length - 1)]);
+    if (S.order && F.indexOf(S.step) < F.indexOf('pay')) return go('final');
+    go(F[Math.min(idx() + 1, F.length - 1)]);
   }
-  function back() { if (S.step === 'faq') return go(S.prevStep || 'start'); go(FLOW[Math.max(idx() - 1, 0)]); }
+  function back() { if (S.step === 'faq') return go(S.prevStep || 'start'); var F = flow(); go(F[Math.max(idx() - 1, 0)]); }
   window.addEventListener('popstate', function (e) {
     var st = (e.state && e.state.step) || (location.hash || '').slice(1) || 'start';
-    if (FLOW.indexOf(st) > -1 || st === 'faq') go(st, true);
+    if (flow().indexOf(st) > -1 || st === 'faq') go(st, true);
   });
 
   // ---------- inputs needed before ideas ----------
@@ -225,7 +227,8 @@
     if (!S.message.trim()) g.push('Your message');
     return g;
   }
-  function directionGaps() { var g = []; if (!S.tone) g.push('Tone'); if (!S.dirDone) g.push('Your direction'); return g; }
+  function directionGaps() { var g = []; if (!S.tone) g.push('Tone'); if (prem() && !S.dirDone) g.push('Your direction'); return g; }
+  function dirStep() { return prem() ? 'direction' : 'strategy'; }
 
   // ---------- matching ----------
   function sensitiveBiz() { return SENSITIVE.test(S.industry + ' ' + S.business); }
@@ -246,6 +249,11 @@
     return w.split(/\s+/).slice(0, 3).join(' ');
   }
   function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+  var FEEL = { Relieved: 'peace of mind', Excited: 'something to get excited about', Confident: 'total confidence', Amused: 'a reason to smile', Inspired: 'a little inspiration', 'Cared for': 'the care they deserve' };
+  function feelPhrase() { return FEEL[S.feeling] || (S.feelingOther.trim() ? 'to feel ' + S.feelingOther.trim().toLowerCase() : 'peace of mind'); }
+  var MUST_LINE = { 'Our team': 'Our team treats every job like it\'s for family.', 'The owner': 'The owner still answers the phone.', 'Our vehicles': 'Look for our trucks all over ' + '{market}' + '.', 'Our building': 'Come see us in person.', 'A happy customer': 'Just ask our customers.', 'Our pet': 'And yes, the whole crew comes along.', 'A local landmark': 'Proud to call {market} home.' };
+  function mustText() { return S.musts.map(function (m) { return m === 'Other' ? S.mustsOther.trim() : m; }).filter(Boolean).join(', '); }
+  function mustLine() { return S.musts.map(function (m) { return m === 'Other' ? '' : (MUST_LINE[m] || ''); }).filter(Boolean).slice(0, 2).join(' ').replace(/\{market\}/g, marketName()); }
   function problem() {
     var i = S.insight.trim().replace(/[.!]+$/, '');
     if (!i) return 'the moment something goes wrong';
@@ -270,18 +278,34 @@
       return [c[0], pitch, [S.tone], false, +S.world, +S.humor, true];
     });
   }
+  function sp(t) { return t.replace(/\s+/g, ' ').replace(/\s+([.,])/g, '$1').trim(); }
+  function tmplScripts(c) {
+    var B = biz(), M = msg() + '.', CTA = ctaLine(), P = cap(problem()), A = audienceText().toLowerCase(), F = feelPhrase(), MU = mustLine();
+    return [
+      ['Storyteller', sp(firstSentence(c[1]) + ' ' + P + '. It happens to all of us. That\'s the moment ' + B + ' was built for. ' + MU + ' ' + M + ' Because ' + A + ' deserve ' + F + '. ' + CTA + ' ' + B + '.'),
+        sp(firstSentence(c[1]) + ' ' + B + '. ' + M + ' ' + CTA)],
+      ['Straight talk', sp('Let\'s be honest. ' + P + '. You want someone who picks up, shows up and does it right. At ' + B + ', that\'s the whole job. ' + MU + ' ' + M + ' No runaround. No surprises. Just ' + F + '. ' + CTA),
+        sp('You want it done right. At ' + B + ', that\'s the whole job. ' + M + ' ' + CTA)],
+      ['Short & punchy', sp(c[0] + '. One call. One team. One promise. ' + M + ' ' + MU + ' Every job, every time, ' + B + ' shows up for ' + A + '. That\'s ' + F + '. ' + CTA + ' ' + B + '.'),
+        sp(c[0] + '. ' + B + '. ' + M + ' ' + CTA)]
+    ];
+  }
   function wishScripts(c, m) {
     var h = cap(m.hero), b = biz(), ms = msg() + '.', cta = ctaLine(), p = problem();
+    var MU = mustLine(), F = feelPhrase(), A = audienceText().toLowerCase();
     var story = {
       eyes: h + ' has seen it all. Every early call. Every worried face. ' + cap(p) + '. And every time, ' + b + ' makes it right. ' + ms + ' ' + cta,
       day: '6 a.m., ' + m.hero + ' is ready to roll. Noon, another family helped. Midnight, one more call. That\'s a day with ' + b + '. ' + ms + ' ' + cta,
       gag: 'It started with one job. ' + h + ' was there. Then the next one. And the next. Now ' + m.hero + ' is part of every call at ' + b + '. ' + ms + ' ' + cta,
       hero: cap(p) + '. Nobody saw ' + m.hero + ' coming. But that\'s how it goes at ' + b + '. ' + ms + ' ' + cta
     }[m.angle];
+    var tail = ' ' + MU + ' Because ' + A + ' deserve ' + F + '.';
     return [
-      ['Storyteller', story],
-      ['Straight talk', 'Meet ' + m.hero + '. ' + h + ' knows what you care about: ' + p + '. So does everyone at ' + b + '. ' + ms + ' ' + cta],
-      ['Short & punchy', c[0] + '. ' + b + '. ' + ms + ' ' + cta]
+      ['Storyteller', sp(story.replace(ms + ' ' + cta, '') + tail + ' ' + ms + ' ' + cta + ' ' + b + '.'), sp(c[0] + '. ' + h + ' and ' + b + '. ' + ms + ' ' + cta)],
+      ['Straight talk', sp('Meet ' + m.hero + '. ' + h + ' knows what you care about: ' + p + '. So does everyone at ' + b + '. We pick up, we show up, and we do it right.' + tail + ' ' + ms + ' ' + cta),
+        sp('Meet ' + m.hero + '. ' + h + ' knows ' + b + ' gets it right. ' + ms + ' ' + cta)],
+      ['Short & punchy', sp(c[0] + '. ' + h + '. ' + b + '. One call. One team. One promise. ' + ms + ' Every job, every time, ' + b + ' shows up.' + tail + ' ' + cta),
+        sp(c[0] + '. ' + b + '. ' + ms + ' ' + cta)]
     ];
   }
   function scoreIdea(i) { return (i[2].indexOf(S.tone) > -1 ? 3 : 0) - Math.abs(i[4] - S.world) * 1.5 - Math.abs(i[5] - S.humor) * 1.2; }
@@ -299,12 +323,21 @@
     list = wishIdeas().map(function (w) { return [w[0], w[1], S.humor, true]; }).concat(list);
     return list;
   }
-  function pool() { return prem() ? ideaPool() : storyPool(); }
+  function aiKey() { return S.route + '|' + strategyKey() + '|' + mustText(); }
+  function aiReady() { return S.ai && S.ai.key === aiKey() && S.ai.ideas && S.ai.ideas.length; }
+  function pool() {
+    var base = aiReady() ? S.ai.ideas.filter(function (i) { return !taken(i[0]); }) : (prem() ? ideaPool() : storyPool());
+    return base;
+  }
+  function isPinned(it) { return prem() ? !!it[6] : it[3] === true; }
+  function pinned() { return pool().filter(isPinned).slice(0, 2); }
+  function others() { return pool().filter(function (it) { return !isPinned(it); }); }
+  function pageItems() { return pinned().concat(others().slice(S.page * 3, S.page * 3 + 3)); }
   function takenCount() {
     var all = prem() ? IDEAS.map(function (i) { return i[0]; }) : (STORIES[S.goal] || STORIES.other).map(function (s) { return s[0]; });
     return all.filter(taken).length;
   }
-  function pages() { return Math.ceil(pool().length / 3); }
+  function pages() { return Math.max(1, Math.ceil(others().length / 3)); }
   function concept() {
     var p = pool(), it = null;
     if (prem()) it = p.filter(function (x) { return x[0] === S.idea; })[0];
@@ -316,15 +349,12 @@
   function scripts(c) {
     if (!c) return [];
     if (!Object.keys(WISH).length) wishIdeas();
+    if (S.aiScripts && S.aiScripts[c[0]]) return S.aiScripts[c[0]];
     if (WISH[c[0]]) return wishScripts(c, WISH[c[0]]);
-    var insight = S.insight.trim().replace(/[.!]+$/, '');
-    return [
-      ['Storyteller', firstSentence(c[1]) + ' That\'s when ' + biz() + ' steps in. ' + msg() + '. ' + ctaLine()],
-      ['Straight talk', (insight ? 'You care about ' + insight.charAt(0).toLowerCase() + insight.slice(1) + '.' : 'You just want it handled, fast.') + ' So do we. That\'s why ' + biz() + ' is here. ' + msg() + '. ' + ctaLine()],
-      ['Short & punchy', c[0] + '. ' + biz() + '. ' + msg() + '. ' + ctaLine()]
-    ];
+    return tmplScripts(c);
   }
   function scriptText() { if (S.scriptText) return S.scriptText; var s = scripts(concept())[S.script]; return s ? s[1] : ''; }
+  function scriptText15() { if (S.scriptText15) return S.scriptText15; var s = scripts(concept())[S.script]; return s ? s[2] : ''; }
   function timeChip(t, target) {
     var n = secs(t), tgt = target || pkg().length, c = n <= tgt ? 'ok' : (n <= tgt + 4 ? 'near' : 'over');
     return '<span class="time ' + c + '">≈ ' + n + 's' + (c === 'over' ? ' · too long for :' + tgt : '') + '</span>';
@@ -427,6 +457,7 @@
   }
   function stage(phase, cur) {
     var P = PHASES[phase], labels = phase === 'pre' ? preLabels() : P.labels, word = prem() ? 'SCENE' : 'STEP';
+    if (phase === 'pre') { P = { name: P.name, ids: preIds() }; cur = Math.max(0, preIds().indexOf(S.step)); }
     var segs = labels.map(function (s, i) {
       var ok = stepDone(P.ids[i]), c = i === cur ? 'now' : (ok ? 'done' : '');
       return '<button class="seg ' + c + '" data-a="jump" data-v="' + P.ids[i] + '"' + (i === cur ? ' aria-current="step"' : '') + '><i></i><span>' + esc(s) + (ok && i !== cur ? ' ✓' : '') + '</span></button>';
@@ -469,12 +500,75 @@
   function recap() {
     return '<div class="recap"><span class="spark still" aria-hidden="true"></span><div class="recap-body"><span class="label">BUILT FROM YOUR INPUTS</span>' +
       '<span>' + esc(tone()) + ' · ' + esc(WORLD[S.world]) + ' · ' + esc(HUMOR[S.humor]) + ' · ' + esc(audienceText()) + '</span></div>' +
-      '<button class="link" data-a="jump" data-v="direction">Edit</button></div>';
+      '<button class="link" data-a="jump" data-v="' + dirStep() + '">Edit</button></div>';
   }
   function exclusive() {
     var n = takenCount();
     return '<div class="exclusive"><span aria-hidden="true">★</span><span><b>Exclusive in ' + esc(marketName()) + '.</b> Once you create your spot, its concept and script are retired here for everyone else, in every industry.' +
       (n ? ' ' + n + ' idea' + (n > 1 ? 's are' : ' is') + ' already taken here, so you won\'t see ' + (n > 1 ? 'them' : 'it') + '.' : '') + '</span></div>';
+  }
+  // ---------- AI writer (Claude, through api/write.php) ----------
+  function takenTitles() { var m = marketKey(S.market); return claims().filter(function (c) { return c.m === m; }).map(function (c) { return c.c; }); }
+  function aiInputs() {
+    return { route: S.route, business: S.business, industry: S.industry, market: S.market, audience: audienceText(), insight: S.insight,
+      goal: (GOALS.filter(function (g) { return g[0] === S.goal; })[0] || ['', S.goalOther])[1] === 'Other' ? S.goalOther : (GOALS.filter(function (g) { return g[0] === S.goal; })[0] || ['', ''])[1],
+      message: S.message, feeling: val('feeling'), tone: tone(), world: WORLD[S.world], worldLevel: +S.world, humor: HUMOR[S.humor], humorLevel: +S.humor,
+      wish: S.wish, musts: mustText(), cta: ctaLine(), sensitive: sensitiveBiz() };
+  }
+  function aiPost(body) {
+    if (!CFG.aiEndpoint) return Promise.reject(new Error('off'));
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null, t = setTimeout(function () { if (ctrl) ctrl.abort(); }, 80000);
+    return fetch(CFG.aiEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('http ' + r.status); return r.json(); });
+  }
+  function clampN(n) { n = parseInt(n, 10); return isNaN(n) ? 2 : Math.max(0, Math.min(4, n)); }
+  function aiIdeas(exclude, more) {
+    return aiPost({ task: 'ideas', more: !!more, exclude: exclude.concat(takenTitles()).slice(0, 60), inputs: aiInputs() }).then(function (d) {
+      var out = (d && d.ideas || []).filter(function (i) { return i && typeof i.title === 'string' && typeof i.logline === 'string' && i.title.trim(); }).map(function (i) {
+        var t = i.title.trim().slice(0, 70), l = i.logline.trim().slice(0, 500), fits = (i.fits || []).filter(function (x) { return TONES.indexOf(x) > -1; }), w = !!i.fromWish && !!S.wish.trim();
+        return prem() ? [t, l, fits.length ? fits : [tone()], false, clampN(i.world), clampN(i.humor), w] : [t, l, clampN(i.humor), w];
+      });
+      return out.length ? out : null;
+    }).catch(function () { return null; });
+  }
+  function aiScriptsFor(c) {
+    return aiPost({ task: 'scripts', concept: { title: c[0], logline: c[1] }, inputs: aiInputs() }).then(function (d) {
+      var out = (d && d.scripts || []).filter(function (x) { return x && typeof x.s30 === 'string' && typeof x.s15 === 'string'; })
+        .map(function (x) { return [String(x.style || 'Script').slice(0, 30), x.s30.trim(), x.s15.trim()]; });
+      return out.length ? out.slice(0, 3) : null;
+    }).catch(function () { return null; });
+  }
+  function ideaLines() {
+    var l = ['Reading your strategy for ' + biz(), 'Studying what ' + audienceText().toLowerCase() + ' care about', 'Setting the world: ' + WORLD[S.world].toLowerCase() + ', ' + HUMOR[S.humor].toLowerCase()];
+    if (S.wish.trim() || S.musts.length) l.push('Building around your idea' + (mustText() ? ' and ' + mustText().toLowerCase() : ''));
+    l.push('Leaving out anything already taken in ' + marketName(), 'Writing ' + (prem() ? 'ideas' : 'stories') + ' in a ' + tone().toLowerCase() + ' tone');
+    return l;
+  }
+  function loadIdeas() {
+    thinkWhile(ideaLines(), function () { return aiIdeas([], false); }, function (res) {
+      S.seen = aiKey(); S.page = 0; S.story = -1; S.idea = '';
+      S.ai = res ? { key: aiKey(), ideas: res, calls: 1 } : { key: aiKey(), ideas: [], failed: true };
+    });
+  }
+  function loadScripts(c) {
+    if (!c || !aiReady() || (S.aiScripts && S.aiScripts[c[0]])) return;
+    UI.scriptsLoading = c[0]; render();
+    aiScriptsFor(c).then(function (res) {
+      if (res) { S.aiScripts = S.aiScripts || {}; S.aiScripts[c[0]] = res; S.script = 0; }
+      UI.scriptsLoading = null; save(); render();
+    });
+  }
+  // Like think(), but keeps going until the work is done (at least ~2 seconds, so it reads).
+  function thinkWhile(lines, work, after) {
+    if (UI.thinking) return;
+    UI.thinking = { lines: lines, i: 0 }; render();
+    var finished = false, result = null, t0 = Date.now();
+    work().then(function (r) { result = r; finished = true; }, function () { finished = true; });
+    var tick = setInterval(function () {
+      if (!UI.thinking) return clearInterval(tick);
+      if (UI.thinking.i < UI.thinking.lines.length - 1) { UI.thinking.i++; render(); return; }
+      if (finished && Date.now() - t0 > 2000) { clearInterval(tick); UI.thinking = null; after(result); save(); render(); }
+    }, 650);
   }
   function think(lines, after) {
     if (UI.thinking) return;
@@ -705,21 +799,22 @@
       '<div class="card"><span class="label">CALL TO ACTION</span>' + opts('action', ACTIONS) +
         '<label class="field">' + esc(cf[0]) + '<input type="text" data-in="ctaDetail" value="' + esc(S.ctaDetail) + '" placeholder="' + esc(cf[1]) + '" inputmode="' + cf[2] + '" autocomplete="off"></label>' +
         '<p class="small" style="margin:0">This goes on screen exactly as you type it, so use the real thing.</p>' + warnBox('ctaWarn', ctaWarning()) + '</div>' +
-      '</section>' + foot('NEXT IN PRE-PRODUCTION', 'Direction', 'Next');
+      (prem() ? '' : directionCards()) +
+      '</section>' + (prem() ? foot('NEXT IN PRE-PRODUCTION', 'Direction', 'Next') : foot('NEXT: OUR STORIES FOR YOU', 'See stories built from your inputs', 'Show me'));
   };
-
-  screens.direction = function () {
-    var w = fitWarning(S.wish);
-    return '<section class="' + cls() + '">' + top(routeChip()) + stage('pre', 1) +
-      head('Your direction', 'How should it feel, and what world does it live in? Add anything you already have in mind.') +
-      '<div class="card"><span class="label">TONE</span>' + opts('tone', TONES) + '</div>' +
-      '<div class="card">' + slider('world', WORLD, 'WORLD') +
-        (!prem() && S.world > 2 ? '<p class="small" style="margin:0">Prime Time stories stay close to the real world. Want full fantasy? <button class="link" data-a="route" data-v="premiere">That\'s Premiere.</button></p>' : '') +
-        slider('humor', HUMOR, 'HUMOR') + '</div>' +
+  function directionCards() {
+    return '<div class="card"><span class="label">TONE</span>' + opts('tone', TONES) + '</div>' +
+      '<div class="card">' + (prem() ? slider('world', WORLD, 'WORLD') : '') + slider('humor', HUMOR, 'HUMOR') +
+        (prem() ? '' : '<p class="small" style="margin:0">Prime Time stories happen in the real world. Want dinosaurs or claymation? <button class="link" data-a="route" data-v="premiere">That\'s Premiere.</button></p>') + '</div>' +
       '<div class="card"><span class="label">ANYTHING YOU WANT IN IT? · OPTIONAL</span>' +
         '<label class="field">An idea, a moment, a line you love<textarea rows="3" data-in="wish" placeholder="Our dog Biscuit rides shotgun on every call. Could he be in it?">' + esc(S.wish) + '</textarea></label>' +
-        warnBox('wishWarn', w) +
-        '<span class="field">Must include</span>' + opts('musts', MUSTS, true) + '</div>' +
+        warnBox('wishWarn', fitWarning(S.wish)) +
+        '<span class="field">Must include</span>' + opts('musts', MUSTS, true) + '</div>';
+  }
+
+  screens.direction = function () {
+    return '<section class="' + cls() + '">' + top(routeChip()) + stage('pre', 1) +
+      head('Your direction', 'How should it feel, and what world does it live in? Add anything you already have in mind.') + directionCards() +
       '</section>' + foot('NEXT: OUR IDEAS FOR YOU', 'See ideas built from your inputs', 'Show me');
   };
 
@@ -729,43 +824,43 @@
     if (gaps.length) {
       return '<section class="' + cls() + '">' + top(routeChip()) + stage('pre', 2) + head(title, '') +
         '<div class="card strong empty"><span class="spark still" aria-hidden="true"></span><b>Your ideas are built from your inputs.</b><span class="small">Finish these first and we\'ll write ideas that actually fit your business:</span>' +
-        gaps.map(function (g) { return '<button class="todo" data-a="jump" data-v="' + (g === 'Tone' || g === 'Your direction' ? 'direction' : 'strategy') + '"><span>○ ' + esc(g) + '</span><span class="link">Go</span></button>'; }).join('') + '</div></section>';
+        gaps.map(function (g) { return '<button class="todo" data-a="jump" data-v="' + (g === 'Tone' || g === 'Your direction' ? dirStep() : 'strategy') + '"><span>○ ' + esc(g) + '</span><span class="link">Go</span></button>'; }).join('') + '</div></section>';
     }
-    if (!S.selected && !UI.thinking && S.seen !== strategyKey()) {
-      setTimeout(function () {
-        think(['Reading your strategy for ' + biz(), 'Matching ' + (prem() ? 'big ideas' : 'stories') + ' to ' + audienceText() + (S.goal ? ' and your goal' : ''), 'Setting the world: ' + WORLD[S.world].toLowerCase() + ', ' + HUMOR[S.humor].toLowerCase(), 'Removing ideas already taken in ' + marketName(), 'Writing scripts in a ' + tone().toLowerCase() + ' tone'],
-          function () { S.seen = strategyKey(); S.page = 0; });
-      }, 0);
-    }
+    if (!S.selected && !UI.thinking && S.seen !== aiKey()) setTimeout(loadIdeas, 0);
     var c = concept(), body;
     if (UI.thinking) body = thinkingBox();
     else if (S.selected && c) {
-      var st = scripts(c)[S.script] || ['Your script'], txt = scriptText();
+      var st = scripts(c)[S.script] || ['Your script'], txt = scriptText(), t15 = scriptText15();
       body = '<div class="selected"><span class="label">' + (S.locks.pre ? 'LOCKED IN' : 'SELECTED') + '</span><b>' + esc(c[0]) + ' · ' + esc(st[0]) + '</b></div>' +
-        '<div class="story picked"><span>' + esc(c[1]) + '</span><div class="script-sel"><div class="row"><span class="label">YOUR SCRIPT</span>' + timeChip(txt) + '</div>' +
-        (UI.editScript ? '<textarea class="script-edit" rows="6" data-in="scriptText">' + esc(txt) + '</textarea><span class="small" id="scriptTime"></span><button class="btn" data-a="doneEdit">Done editing</button>'
-          : '<p>' + esc(txt) + '</p><button class="btn ghost small-btn" data-a="editScript">Edit script</button>') + '</div></div>' +
+        '<div class="story picked"><span>' + esc(c[1]) + '</span>' +
+        '<div class="script-sel"><div class="row"><span class="label">:30 · TV AND RADIO</span><span id="t30">' + timeChip(txt, 30) + '</span></div>' +
+        (UI.editScript ? '<textarea class="script-edit" rows="7" data-in="scriptText">' + esc(txt) + '</textarea>' : '<p>' + esc(txt) + '</p>') + '</div>' +
+        '<div class="script-sel"><div class="row"><span class="label">:15 · TV AND SOCIAL</span><span id="t15">' + timeChip(t15, 15) + '</span></div>' +
+        (UI.editScript ? '<textarea class="script-edit" rows="4" data-in="scriptText15">' + esc(t15) + '</textarea><button class="btn" data-a="doneEdit">Done editing</button>' : '<p>' + esc(t15) + '</p><button class="btn ghost small-btn" data-a="editScript">Edit scripts</button>') + '</div></div>' +
         '<button class="link" style="align-self:flex-start" data-a="unselect">Choose a different ' + (prem() ? 'idea' : 'story') + '</button>';
     } else {
-      var list = pool().slice(S.page * 3, S.page * 3 + 3);
+      var list = pageItems();
       if (!list.length) body = '<div class="note"><span aria-hidden="true">✦</span><span>Nothing fits that combination yet. Try a different world or humor level.</span></div>';
       else body = list.map(function (it, k) {
         var on = prem() ? S.idea === it[0] : S.story === it[0];
         var tags = prem() && !it[6] ? '<span class="fits">FITS: ' + esc(it[2].join(' · ').toUpperCase()) + ' · ' + esc(WORLD[it[4]].toUpperCase()) + '</span>' : '';
-        return '<button class="story" data-a="pick" data-v="' + esc(it[0]) + '"' + pressed(on) + '>' + ((it[6] || it[3] === true) ? '<span class="badge">BUILT FROM YOUR IDEA</span>' : (S.page === 0 && k === 0 ? '<span class="badge">TOP MATCH</span>' : '')) +
+        return '<button class="story" data-a="pick" data-v="' + esc(it[0]) + '"' + pressed(on) + '>' + ((it[6] || it[3] === true) ? '<span class="badge">BUILT FROM YOUR IDEA</span>' : (S.page === 0 && k === pinned().length ? '<span class="badge">TOP MATCH</span>' : '')) +
           '<b>' + esc(it[0]) + '</b><span>' + esc(fill(it[1])) + '</span>' + tags + '</button>' + (on ? scriptPicker() : '');
       }).join('');
       body += UI.exhausted
-        ? '<div class="note"><span aria-hidden="true">✦</span><span>That\'s every idea that fits your inputs. Adjust your direction for a fresh batch.</span></div><button class="btn ghost" data-a="jump" data-v="direction">Adjust my direction</button>'
-        : (pages() > 1 ? '<button class="btn ghost" data-a="more">Show me other ideas</button>' : '');
+        ? '<div class="note"><span aria-hidden="true">✦</span><span>That\'s every idea that fits your inputs. Adjust your direction for a fresh batch.</span></div><button class="btn ghost" data-a="jump" data-v="' + dirStep() + '">Adjust my direction</button>'
+        : '<button class="btn ghost" data-a="more">Show me other ' + (prem() ? 'ideas' : 'stories') + '</button>' + (pinned().length ? '<p class="small" style="margin:0;text-align:center">Ideas built from your own input stay pinned at the top.</p>' : '');
     }
     return '<section class="' + cls() + '">' + top(routeChip()) + stage('pre', 2) +
       head(title, prem() ? 'You\'re the creative director. Pick an idea, choose a script, and make it yours.' : 'Pick a story, choose a script, and make it yours.') +
       recap() + exclusive() + '<div class="stack">' + body + '</div></section>' + foot('NEXT IN PRE-PRODUCTION', 'Your storyboard', 'Next');
   };
   function scriptPicker() {
-    return '<div class="scripts"><span class="label">PICK A SCRIPT</span>' + scripts(concept()).map(function (s, i) {
-      return '<button class="script-opt" data-a="script" data-v="' + i + '"' + pressed(S.script === i) + '><span class="row"><span class="label">' + esc(s[0].toUpperCase()) + '</span>' + timeChip(s[1]) + '</span><span>' + esc(s[1]) + '</span></button>';
+    var c = concept();
+    if (c && UI.scriptsLoading === c[0]) return '<div class="scripts"><div class="thinking" style="min-height:0;border:none;padding:6px 0"><span class="spark" aria-hidden="true"></span><div><div class="now">Writing your :30 and :15 scripts</div></div></div></div>';
+    return '<div class="scripts"><span class="label">PICK A SCRIPT · EACH COMES IN :30 AND :15</span>' + scripts(c).map(function (s, i) {
+      return '<div class="script-opt"' + pressed(S.script === i) + '><button class="script-pick" data-a="script" data-v="' + i + '"><span class="row"><span class="label">' + esc(s[0].toUpperCase()) + ' · :30</span>' + timeChip(s[1], 30) + '</span><span>' + esc(s[1]) + '</span></button>' +
+        '<details class="s15"><summary><span class="label">:15 VERSION</span>' + timeChip(s[2], 15) + '</summary><p>' + esc(s[2]) + '</p></details></div>';
     }).join('') + '<button class="btn" data-a="select">Use this script</button></div>';
   }
 
@@ -940,7 +1035,7 @@
     var m = MUSIC.filter(function (x) { return x[0] === S.music; })[0], v = VOICES.filter(function (x) { return x[0] === S.voice; })[0];
     var shots = Object.keys(S.shotsDone).length + S.extras, takes = Object.keys(S.takes).length;
     var items = [
-      ['story', 'Story and script', c[0] + ' · ' + st[0] + ' · ' + timeChip(scriptText()).replace(/<[^>]+>/g, ''), 'creative'],
+      ['story', 'Story and scripts', c[0] + ' · ' + st[0] + ' · :30 and :15', 'creative'],
       ['board', 'Storyboard', '6 frames', 'board'],
       ['footage', 'Footage', shots + ' location shot' + (shots === 1 ? '' : 's') + (takes ? ', ' + takes + ' scene' + (takes > 1 ? 's' : '') + ' of you' : ''), 'locations'],
       ['music', 'Music', m ? m[1] : 'Not picked', 'music'],
@@ -1008,7 +1103,7 @@
     }).join('') + '<p class="small" style="margin:0">Heads up: switching to a different path resets your idea, script and storyboard. Moving to Screen Test drops your extra versions and customizations.</p>' +
     '<button class="link" style="align-self:flex-start" data-a="switchRoute">Never mind, keep my spot</button></div>';
   }
-  function resetCreative() { S.locks = {}; S.board = null; S.story = -1; S.idea = ''; S.script = 0; S.scriptText = ''; S.page = 0; S.seen = ''; S.selected = false; }
+  function resetCreative() { S.locks = {}; S.board = null; S.story = -1; S.idea = ''; S.script = 0; S.scriptText = ''; S.scriptText15 = ''; S.page = 0; S.seen = ''; S.selected = false; }
   function doSwitch(i) {
     var o = switchOptions()[i]; UI.switchOpen = false; if (!o) return render();
     if (o[0] !== S.route) { resetCreative(); S.route = o[0]; S.pkg = o[1]; save(); return go('direction'); }
@@ -1018,8 +1113,8 @@
   // ---------- render & events ----------
   var app = document.getElementById('app');
   function render() {
-    if (!screens[S.step] || (FLOW.indexOf(S.step) < 0 && S.step !== 'faq')) S.step = 'start';
-    app.className = 'app phase-' + phaseOf(S.step);
+    if (!screens[S.step] || (flow().indexOf(S.step) < 0 && S.step !== 'faq')) S.step = S.step === 'direction' ? 'strategy' : 'start';
+    app.className = 'app phase-' + phaseOf(S.step) + (prem() && ['start', 'faq'].indexOf(S.step) < 0 ? ' theme-premiere' : '');
     app.innerHTML = screens[S.step]();
   }
 
@@ -1034,22 +1129,29 @@
       case 'faq': return go('faq');
       case 'route':
         if (S.route !== v) resetCreative();
-        S.route = v; S.pkg = v === 'premiere' ? 'directors' : (S.pkg === 'directors' ? 'onair' : S.pkg); save(); return go(S.step === 'direction' ? 'direction' : 'strategy');
+        S.route = v; S.pkg = v === 'premiere' ? 'directors' : (S.pkg === 'directors' ? 'onair' : S.pkg); if (v === 'prime') S.world = 0; save(); return go(S.step === 'strategy' && v === 'premiere' ? 'direction' : 'strategy');
       case 'set':
         S[f] = v;
         if (['goal', 'tone', 'feeling'].indexOf(f) > -1 && !S.selected) { S.story = -1; S.idea = ''; S.board = null; }
         save(); return render();
       case 'toggle': var arr = S[f], at = arr.indexOf(v); if (at > -1) arr.splice(at, 1); else arr.push(v); save(); return render();
-      case 'pick': if (prem()) S.idea = v; else S.story = v; S.script = 0; S.scriptText = ''; S.board = null; save(); return render();
-      case 'script': S.script = +v; S.scriptText = ''; S.board = null; save(); return render();
+      case 'pick': if (prem()) S.idea = v; else S.story = v; S.script = 0; S.scriptText = ''; S.scriptText15 = ''; S.board = null; save(); render(); return loadScripts(concept());
+      case 'script': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.board = null; save(); return render();
       case 'select': S.selected = true; S.board = null; save(); render(); window.scrollTo(0, 0); return toast('Selected. A producer\'s first big call.');
-      case 'unselect': S.selected = false; S.scriptText = ''; S.board = null; S.locks.pre = false; save(); return render();
-      case 'editScript': UI.editScript = true; S.scriptText = scriptText(); save(); return render();
+      case 'unselect': S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.board = null; S.locks.pre = false; save(); return render();
+      case 'editScript': UI.editScript = true; S.scriptText = scriptText(); S.scriptText15 = scriptText15(); save(); return render();
       case 'doneEdit': UI.editScript = false; S.board = null; save(); return render();
       case 'more':
         if (UI.thinking) return;
-        if (S.page + 1 >= pages()) { UI.exhausted = true; return render(); }
-        return think(['Going back to your inputs', 'Writing fresh ' + (prem() ? 'ideas' : 'stories') + ' that still fit'], function () { S.page++; S.story = -1; S.idea = ''; });
+        if (S.page + 1 < pages()) return think(['Going back to your inputs', 'Writing fresh ' + (prem() ? 'ideas' : 'stories') + ' that still fit'], function () { S.page++; S.story = -1; S.idea = ''; });
+        if (aiReady() && (S.ai.calls || 0) < 5) {
+          return thinkWhile(['Going back to your inputs', 'Keeping your must-haves in', 'Writing fresh ' + (prem() ? 'ideas' : 'stories') + ' that still fit'], function () { return aiIdeas(pool().map(function (x) { return x[0]; }), true); }, function (res) {
+            var seen = pool().map(function (x) { return x[0].toLowerCase(); });
+            res = (res || []).filter(function (x) { return seen.indexOf(x[0].toLowerCase()) < 0; }).map(function (x) { if (prem()) x[6] = false; else x[3] = false; return x; });
+            if (res.length) { S.ai.ideas = S.ai.ideas.concat(res); S.ai.calls = (S.ai.calls || 1) + 1; S.page = pages() - 1; S.story = -1; S.idea = ''; } else UI.exhausted = true;
+          });
+        }
+        UI.exhausted = true; return render();
       case 'resetBoard': if (confirm('Undo your edits and go back to the original storyboard?')) { S.board = null; save(); render(); } return;
       case 'addColor': S.colors.push('#888888'); save(); return render();
       case 'roll': return roll(+v);
@@ -1099,7 +1201,8 @@
       if (f === 'releaseName' && t.value.trim() && !S.releaseDate) S.releaseDate = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
       if (f === 'wish') { var b = document.getElementById('wishWarn'), w = fitWarning(t.value); if (b) { b.hidden = !w; b.lastChild.textContent = w; } }
       if (f === 'ctaDetail') { var cb = document.getElementById('ctaWarn'), cw = ctaWarning(); if (cb) { cb.hidden = !cw; cb.lastChild.textContent = cw; } }
-      if (f === 'scriptText') { var st = document.getElementById('scriptTime'); if (st) st.innerHTML = timeChip(t.value); }
+      if (f === 'scriptText') { var st = document.getElementById('t30'); if (st) st.innerHTML = timeChip(t.value, 30); }
+      if (f === 'scriptText15') { var s15 = document.getElementById('t15'); if (s15) s15.innerHTML = timeChip(t.value, 15); }
       if (['message', 'business', 'ctaDetail', 'insight'].indexOf(f) > -1 && !S.locks.pre) S.board = null;
       save(); return;
     }

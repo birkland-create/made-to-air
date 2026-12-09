@@ -380,3 +380,37 @@ body.noscroll { overflow: hidden; }
 .recbar .clock { position: absolute; right: 12px; top: 6px; font-family: var(--mono); font-size: 12px; font-weight: 500; }
 .rec-controls.review { flex-direction: column; }
 .rec-controls .timing { max-width: 340px; text-align: center; }
+
+/* ---------- v5: script picker with :15, and the Premiere screening-room theme ---------- */
+.script-opt { padding: 0; overflow: hidden; }
+.script-pick { background: none; border: none; text-align: left; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; width: 100%; font-size: 14px; line-height: 1.45; }
+.s15 { border-top: 1px dashed var(--line2); padding: 6px 12px 10px; font-size: 13px; }
+.s15 summary { display: flex; justify-content: space-between; align-items: center; cursor: pointer; min-height: 32px; list-style: none; }
+.s15 summary::-webkit-details-marker { display: none; }
+.s15 summary .label::after { content: ' ▸'; }
+.s15[open] summary .label::after { content: ' ▾'; }
+.s15 p { margin: 4px 0 0; line-height: 1.45; }
+.script-sel + .script-sel { margin-top: 10px; }
+
+/* Premiere: a dark screening-room look, so it never feels like Prime Time */
+.app.theme-premiere.phase-pre, .app.theme-premiere.phase-final { background: #1D1824; }
+.app.theme-premiere.phase-prod { background: #231C17; }
+.app.theme-premiere.phase-post { background: #151C24; }
+.theme-premiere .screen { color: #F4EFE6; }
+.theme-premiere .lede, .theme-premiere .screen > .small, .theme-premiere .screen > p.small, .theme-premiere .stage .label, .theme-premiere .seg span, .theme-premiere .screen > .row .label, .theme-premiere .mini { color: #BDB4A3; }
+.theme-premiere .seg.now span { color: #F2B33D; }
+.theme-premiere .seg i { background: #3B3445; }
+.theme-premiere .seg.done i { background: #F4EFE6; }
+.theme-premiere .back, .theme-premiere .link { color: #F2C66D; }
+.theme-premiere .card, .theme-premiere .story, .theme-premiere .scene, .theme-premiere .loc, .theme-premiere .scripts, .theme-premiere .script-opt,
+.theme-premiere .note, .theme-premiere .exclusive, .theme-premiere .thinking, .theme-premiere .shots, .theme-premiere .foot, .theme-premiere .pay, .theme-premiere .pkg { color: #1B1A16; }
+.theme-premiere .card .link, .theme-premiere .story .link, .theme-premiere .note .link, .theme-premiere .exclusive .link, .theme-premiere .scene .link { color: #8A5A00; }
+.theme-premiere .card.intro-cam { color: #FBF8F1; }
+.theme-premiere .fixnote { background: #F4EFE6; color: #5C5646; }
+.theme-premiere .recap, .theme-premiere .selected, .theme-premiere .banner, .theme-premiere .intro-cam { border: 1px solid rgba(242,179,61,.45); }
+.theme-premiere .mini textarea { color: #F4EFE6; background: rgba(255,255,255,.06); }
+.theme-premiere .mini textarea[readonly] { color: #BDB4A3; background: transparent; }
+.theme-premiere .mini textarea:focus { background: rgba(255,255,255,.12); border-color: #5A5266; }
+.theme-premiere .chip:not(.dark) { color: #F4EFE6; border-color: #5A5266; background: transparent; }
+.theme-premiere .btn.ghost { color: #1B1A16; }
+.theme-premiere .stack > .small, .theme-premiere .stack > p.small { color: #BDB4A3; }

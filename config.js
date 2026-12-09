@@ -4,6 +4,9 @@ window.MTA_CONFIG = {
   // Set to false once Stripe Payment Links are added below.
   testMode: true,
 
+  // The AI writer. Leave as is; it's the server file in api/. Set to "" to use the built-in templates only.
+  aiEndpoint: 'api/write.php',
+
   // Stripe Payment Links (public URLs from the Stripe dashboard). Leave blank until set up.
   paymentLinks: {
     screentest: "",

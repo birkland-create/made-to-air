@@ -1,0 +1,127 @@
+<?php
+/*
+ * Made to Air — AI writer.
+ * Takes the guest's inputs, asks Claude for ideas or scripts, and returns JSON.
+ *
+ * The API key is NOT in this file or in GitHub. It lives in a small file outside the public
+ * website folder, so nobody can download it:
+ *     <one folder above public_html>/mta-secret.php
+ * containing:
+ *     <?php define('ANTHROPIC_API_KEY', 'sk-ant-...');
+ *
+ * The prompts are built here on the server, so this can't be used as a general-purpose
+ * chatbot by anyone who finds the address.
+ */
+header('Content-Type: application/json');
+header('Cache-Control: no-store');
+
+function fail($code, $msg) { http_response_code($code); echo json_encode(['error' => $msg]); exit; }
+
+// --- key ---
+$secret = dirname(__DIR__, 2) . '/mta-secret.php';
+if (file_exists($secret)) require_once $secret;
+$key = defined('ANTHROPIC_API_KEY') ? ANTHROPIC_API_KEY : getenv('ANTHROPIC_API_KEY');
+if (!$key) fail(503, 'not_configured');
+
+// --- basic protection ---
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail(405, 'post_only');
+$origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+if ($origin && parse_url($origin, PHP_URL_HOST) !== ($_SERVER['HTTP_HOST'] ?? '')) fail(403, 'origin');
+
+// 40 requests per visitor per hour
+$ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+$bucket = sys_get_temp_dir() . '/mta_rate_' . md5($ip);
+$now = time();
+$hits = file_exists($bucket) ? array_filter(explode(',', (string)file_get_contents($bucket)), function ($t) use ($now) { return (int)$t > $now - 3600; }) : [];
+if (count($hits) >= 40) fail(429, 'slow_down');
+$hits[] = $now;
+@file_put_contents($bucket, implode(',', $hits));
+
+// --- input ---
+$body = json_decode(file_get_contents('php://input'), true);
+if (!is_array($body)) fail(400, 'bad_json');
+$task = $body['task'] ?? '';
+$in = is_array($body['inputs'] ?? null) ? $body['inputs'] : [];
+function clean($v, $max = 300) { return mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags((string)$v))), 0, $max); }
+$f = [];
+foreach (['route', 'business', 'industry', 'market', 'audience', 'insight', 'goal', 'message', 'feeling', 'tone', 'world', 'humor', 'wish', 'musts', 'cta'] as $k) $f[$k] = clean($in[$k] ?? '');
+$sensitive = !empty($in['sensitive']);
+$premiere = $f['route'] === 'premiere';
+$exclude = array_slice(array_map(function ($x) { return clean($x, 80); }, is_array($body['exclude'] ?? null) ? $body['exclude'] : []), 0, 60);
+
+$brief = "BUSINESS: {$f['business']} ({$f['industry']}), market: {$f['market']}\n"
+  . "AUDIENCE: {$f['audience']}. What they care about most: {$f['insight']}\n"
+  . "GOAL: {$f['goal']}\n"
+  . "KEY MESSAGE: {$f['message']}\n"
+  . "HOW VIEWERS SHOULD FEEL AFTERWARD: {$f['feeling']}\n"
+  . "TONE: {$f['tone']}. HUMOR LEVEL: {$f['humor']}. WORLD: {$f['world']}\n"
+  . "CALL TO ACTION (use exactly): {$f['cta']}\n"
+  . ($f['wish'] ? "THE OWNER'S OWN IDEA (build on it, don't just repeat it): {$f['wish']}\n" : '')
+  . ($f['musts'] ? "MUST INCLUDE: {$f['musts']}\n" : '')
+  . ($sensitive ? "SENSITIVE BUSINESS: keep everything respectful. No dark, violent, scary or mocking ideas.\n" : '');
+
+$system = "You are an award-winning creative director and copywriter for local TV and social commercials. "
+  . "You write for small local businesses: plumbers, dentists, car dealers, restaurants, funeral homes, county offices. "
+  . "Every idea must come from the brief: the audience insight, the goal, the message and the tone. Ideas should be specific, visual and producible with simple footage plus AI-generated scenes. "
+  . "Never use famous characters, brands, celebrities, songs or trademarks. Never make claims the business didn't give you (no prices, awards or guarantees you invented). "
+  . "Respond with JSON only, no other text.";
+
+if ($task === 'ideas') {
+  $more = !empty($body['more']);
+  $world = $premiere
+    ? "This is PREMIERE: the owner's big idea. Match the WORLD setting closely (Real world = grounded and cinematic; Total fantasy = anything goes, rendered with AI)."
+    : "This is PRIME TIME: proven, real-world story formulas that work for local businesses. Keep every idea grounded in the real world.";
+  $wishRule = ($f['wish'] && !$more)
+    ? "The first 2 ideas must be developed FROM THE OWNER'S OWN IDEA, each taking it in a different creative direction (set fromWish true). The 3rd is your own best idea (fromWish false)."
+    : "Write fresh ideas (fromWish false)." . ($f['wish'] ? " They can still nod to the owner's idea." : '');
+  $mustRule = $f['musts'] ? "Every idea must naturally feature: {$f['musts']}." : '';
+  $avoid = $exclude ? "Do not reuse or closely resemble these titles: " . implode('; ', $exclude) . "." : '';
+  $user = $brief . "\n$world\n$wishRule\n$mustRule\n$avoid\n"
+    . "Write 3 commercial concepts. Each needs a short, memorable title (2-5 words) and a logline of 2-3 vivid sentences describing what we see and why it works for this audience.\n"
+    . 'Return: {"ideas":[{"title":"","logline":"","fits":["Heartfelt|Funny|Inspiring|Bold|Calm"],"world":0-4,"humor":0-4,"fromWish":true|false}]}';
+  $maxTokens = 1500;
+} elseif ($task === 'scripts') {
+  $c = is_array($body['concept'] ?? null) ? $body['concept'] : [];
+  $title = clean($c['title'] ?? '', 80); $log = clean($c['logline'] ?? '', 600);
+  if (!$title) fail(400, 'no_concept');
+  $user = $brief . "\nCONCEPT: \"$title\" — $log\n\n"
+    . "Write 3 voiceover scripts for this concept, each in a different style: \"Storyteller\" (narrative, builds to a payoff), \"Straight talk\" (direct, warm, confident), and \"Short & punchy\" (rhythmic, quick cuts).\n"
+    . "Each style needs TWO lengths:\n"
+    . "- s30: a full :30 broadcast script, 62-72 spoken words. It must feel like a complete story with a beginning, middle and payoff, not a list of facts.\n"
+    . "- s15: a :15 cut for TV and social, 28-34 spoken words, keeping the same hook and payoff.\n"
+    . "Both must say the business name, land the key message, and end with the call to action exactly as given. Write only the words that are spoken (no stage directions, no labels).\n"
+    . ($f['musts'] ? "Feature: {$f['musts']}.\n" : '')
+    . 'Return: {"scripts":[{"style":"Storyteller","s30":"","s15":""},{"style":"Straight talk","s30":"","s15":""},{"style":"Short & punchy","s30":"","s15":""}]}';
+  $maxTokens = 2000;
+} else {
+  fail(400, 'unknown_task');
+}
+
+// --- call Claude ---
+$payload = json_encode([
+  'model' => 'claude-sonnet-5-5',
+  'max_tokens' => $maxTokens,
+  'system' => $system,
+  'messages' => [['role' => 'user', 'content' => $user]],
+]);
+$ch = curl_init('https://api.anthropic.com/v1/messages');
+curl_setopt_array($ch, [
+  CURLOPT_POST => true,
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_TIMEOUT => 75,
+  CURLOPT_HTTPHEADER => ['content-type: application/json', 'x-api-key: ' . $key, 'anthropic-version: 2023-06-01'],
+  CURLOPT_POSTFIELDS => $payload,
+]);
+$res = curl_exec($ch);
+$status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+curl_close($ch);
+if ($res === false || $status >= 400) fail(502, 'ai_unavailable');
+
+$data = json_decode($res, true);
+$text = '';
+foreach (($data['content'] ?? []) as $block) if (($block['type'] ?? '') === 'text') $text .= $block['text'];
+$start = strpos($text, '{'); $end = strrpos($text, '}');
+if ($start === false || $end === false) fail(502, 'ai_bad_output');
+$out = json_decode(substr($text, $start, $end - $start + 1), true);
+if (!is_array($out)) fail(502, 'ai_bad_output');
+echo json_encode($out);

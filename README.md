@@ -44,3 +44,19 @@ No build step. These files are the whole site.
 Every concept is exclusive in its market. When a guest generates a spot, the concept title is recorded against their market and never offered there again, in any industry.
 
 In this version, claims are kept in the guest's own browser plus a demo list in `config.js` (`claimed`). Before launch, they move to a shared database table (for example Supabase: `concept`, `market`, `order_id`, `claimed_at`). The app reads that table before showing ideas and writes to it when a spot is generated, so exclusivity holds across every customer.
+
+## AI writer (Claude)
+
+Ideas and scripts come from Claude through `api/write.php`, which runs on Hostinger. If the AI isn't set up or doesn't answer, the app quietly falls back to its built-in templates.
+
+The API key never goes in GitHub. To turn the AI on:
+
+1. Get a key at console.anthropic.com (API Keys), and add billing.
+2. In hPanel → Files → File Manager, open the folder that contains `public_html` (one level up).
+3. Create a file there named `mta-secret.php` containing:
+
+   ```php
+   <?php define('ANTHROPIC_API_KEY', 'paste-your-key-here');
+   ```
+
+That's it. `api/write.php` finds the key there, builds the prompts on the server (so it can't be used as a general chatbot), and limits each visitor to 40 requests an hour. The model is set near the bottom of `api/write.php`.
