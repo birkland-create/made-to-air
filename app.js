@@ -624,6 +624,7 @@
       render();
     }, 550);
   }
+  function scrollStack() { var el = document.querySelector('.stack'); if (el) { var y = el.getBoundingClientRect().top + window.pageYOffset - 12; window.scrollTo(0, Math.max(0, y)); } }
   function toast(t) {
     var el = document.getElementById('toast');
     if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
@@ -882,18 +883,24 @@
         '<div class="script-sel"><div class="row"><span class="label">:15 · TV AND SOCIAL</span><span id="t15">' + timeChip(t15, 15) + '</span></div>' +
         (UI.editScript ? '<textarea class="script-edit" rows="4" data-in="scriptText15">' + esc(t15) + '</textarea><button class="btn" data-a="doneEdit">Done editing</button>' : '<p>' + esc(t15) + '</p><button class="btn ghost small-btn" data-a="editScript">Edit scripts</button>') + '</div></div>' +
         (UI.editScript ? '' : rewriteCard()) +
-        '<button class="link" style="align-self:flex-start" data-a="unselect">Choose a different ' + (prem() ? 'idea' : 'story') + '</button>';
+        '<div class="row" style="justify-content:flex-start;gap:18px"><button class="link" data-a="unselect">Choose a different script</button><button class="link" data-a="unpick">Choose a different concept</button></div>';
+    } else if (c) {
+      body = '<div class="selected"><span class="label">CONCEPT SELECTED · STEP 1 OF 2 ✓</span><b>' + esc(c[0]) + '</b><span class="sel-log">' + esc(c[1]) + '</span>' +
+        '<button class="link" style="align-self:flex-start" data-a="unpick">Change concept</button></div>' +
+        '<div class="step-head"><span class="label">STEP 2 OF 2 · CHOOSE YOUR SCRIPT</span><span class="small">Each script comes as a :30 and a :15. You can tweak it after you choose.</span></div>' + scriptPicker();
     } else {
       var list = pageItems();
       if (!list.length) body = '<div class="note"><span aria-hidden="true">✦</span><span>Nothing fits that combination yet. Try a different world or humor level.</span></div>';
       else body = list.map(function (it, k) {
         var on = prem() ? S.idea === it[0] : S.story === it[0];
         var tags = prem() && !it[6] ? '<span class="fits">FITS: ' + esc(it[2].join(' · ').toUpperCase()) + ' · ' + esc(WORLD[it[4]].toUpperCase()) + '</span>' : '';
-        return '<button class="story" data-a="pick" data-v="' + esc(it[0]) + '"' + pressed(on) + '>' + ((it[6] || it[3] === true) ? '<span class="badge">BUILT FROM YOUR IDEA</span>' : (k === list.filter(function (x) { return x[6] || x[3] === true; }).length ? '<span class="badge">TOP MATCH</span>' : '')) +
-          '<b>' + esc(it[0]) + '</b><span>' + esc(fill(it[1])) + '</span>' + tags + '</button>' + (on ? scriptPicker() : '');
+        return '<div class="story concept">' + ((it[6] || it[3] === true) ? '<span class="badge">BUILT FROM YOUR IDEA</span>' : (k === list.filter(function (x) { return x[6] || x[3] === true; }).length ? '<span class="badge">TOP MATCH</span>' : '')) +
+          '<b>' + esc(it[0]) + '</b><span>' + esc(fill(it[1])) + '</span>' + tags +
+          '<button class="btn small-btn" data-a="pick" data-v="' + esc(it[0]) + '">Select this concept</button></div>';
       }).join('');
       var noun = prem() ? 'ideas' : 'stories', last = S.page + 1 >= MAX_ROUNDS || (!aiReady() && S.page + 1 >= tmplRounds());
-      body += '<p class="small" style="margin:0">Pick the concept you love. Scripts can be polished once you choose.</p>' +
+      body = '<div class="step-head"><span class="label">STEP 1 OF 2 · CHOOSE YOUR CONCEPT</span><span class="small">Pick the idea you love. You\'ll choose a script for it next.</span></div>' + body;
+      body += '' +
         '<div class="rounds">' + (S.page > 0 ? '<button class="btn ghost" data-a="prevRound">‹ Previous</button>' : '') +
         '<span class="label">ROUND ' + (S.page + 1) + ' OF ' + MAX_ROUNDS + '</span>' +
         (S.page + 1 < roundCount() ? '<button class="btn ghost" data-a="nextRound">Next ›</button>' : '') + '</div>' +
@@ -908,10 +915,12 @@
   function scriptPicker() {
     var c = concept();
     if (c && UI.scriptsLoading === c[0]) return '<div class="scripts"><div class="thinking" style="min-height:0;border:none;padding:6px 0"><span class="spark" aria-hidden="true"></span><div><div class="now">Writing your :30 and :15 scripts</div></div></div></div>';
-    return '<div class="scripts"><span class="label">PICK A SCRIPT · EACH COMES IN :30 AND :15</span>' + scripts(c).map(function (s, i) {
-      return '<div class="script-opt"' + pressed(S.script === i) + '><button class="script-pick" data-a="script" data-v="' + i + '"><span class="row"><span class="label">' + esc(s[0].toUpperCase()) + ' · :30</span>' + timeChip(s[1], 30) + '</span><span>' + esc(s[1]) + '</span></button>' +
-        '<details class="s15"><summary><span class="label">:15 VERSION</span>' + timeChip(s[2], 15) + '</summary><p>' + esc(s[2]) + '</p></details></div>';
-    }).join('') + '<button class="btn" data-a="select">Use this script</button></div>';
+    return '<div class="stack">' + scripts(c).map(function (s, i) {
+      return '<div class="script-opt card"><div class="row"><span class="label">' + esc(s[0].toUpperCase()) + ' · :30</span>' + timeChip(s[1], 30) + '</div>' +
+        '<p class="script-body">' + esc(s[1]) + '</p>' +
+        '<details class="s15"><summary><span class="label">SEE THE :15 VERSION</span>' + timeChip(s[2], 15) + '</summary><p>' + esc(s[2]) + '</p></details>' +
+        '<button class="btn" data-a="selectScript" data-v="' + i + '">Select this script</button></div>';
+    }).join('') + '</div>';
   }
 
   screens.board = function () {
@@ -1186,10 +1195,12 @@
         if (['goal', 'tone', 'feeling'].indexOf(f) > -1 && !S.selected) { S.story = -1; S.idea = ''; S.board = null; }
         save(); return render();
       case 'toggle': var arr = S[f], at = arr.indexOf(v); if (at > -1) arr.splice(at, 1); else arr.push(v); save(); return render();
-      case 'pick': if (prem()) S.idea = v; else S.story = v; S.script = 0; S.scriptText = ''; S.scriptText15 = ''; S.board = null; save(); render(); return loadScripts(concept());
+      case 'pick': if (prem()) S.idea = v; else S.story = v; S.script = 0; S.scriptText = ''; S.scriptText15 = ''; S.selected = false; S.board = null; save(); render(); scrollStack(); return loadScripts(concept());
+      case 'unpick': S.story = -1; S.idea = ''; S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; save(); render(); return scrollStack();
+      case 'selectScript': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.selected = true; S.board = null; save(); render(); scrollStack(); return toast('Concept and script selected. A producer\'s first big call.');
       case 'script': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.board = null; save(); return render();
       case 'select': S.selected = true; S.board = null; save(); render(); window.scrollTo(0, 0); return toast('Selected. A producer\'s first big call.');
-      case 'unselect': S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; save(); return render();
+      case 'unselect': S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; save(); render(); return scrollStack();
       case 'editScript': UI.editScript = true; S.scriptText = scriptText(); S.scriptText15 = scriptText15(); save(); return render();
       case 'doneEdit': UI.editScript = false; S.board = null; save(); return render();
       case 'rewrite': return doRewrite(S.rewriteNote);

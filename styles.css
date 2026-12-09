@@ -421,3 +421,12 @@ body.noscroll { overflow: hidden; }
 
 .card.rewrite { background: #FFF6DF; border-color: #F2D27A; }
 .card.rewrite .opt { min-height: 36px; font-size: 13px; padding: 0 10px; }
+
+.step-head { display: flex; flex-direction: column; gap: 2px; }
+.theme-premiere .step-head .label { color: #F2B33D; }
+.story.concept .btn { align-self: flex-start; margin-top: 6px; }
+.selected .sel-log { font-size: 14px; line-height: 1.45; color: #D9D2C2; }
+.script-opt.card { padding: 14px; gap: 8px; }
+.script-opt .script-body { margin: 0; font-size: 15px; line-height: 1.5; }
+.script-opt .s15 { border-top: 1px dashed var(--line2); padding: 6px 0 0; }
+.script-opt > .btn { align-self: flex-start; }
