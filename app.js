@@ -268,9 +268,11 @@
     hero: function (h) { return [cap(h.replace(/^the /, '')) + ' Saves the Day', 'Disaster strikes: ' + problem() + '. Nobody expects ' + h + ' to be the hero. But with ' + biz() + ' behind the scenes, that\'s exactly what happens.']; }
   };
   var WISH = {}; // title -> { angle, hero }
-  function wishIdeas() {
+  var MAX_ROUNDS = 5; // idea rounds per strategy (3 ideas each)
+  function wishIdeas(round) {
     if (!S.wish.trim()) return [];
-    var h = wishHero(), picks = S.humor >= 2 ? ['gag', 'hero'] : ['eyes', 'day'];
+    var order = S.humor >= 2 ? ['gag', 'hero', 'day', 'eyes'] : ['eyes', 'day', 'hero', 'gag'], r = (round || 0) * 2;
+    var h = wishHero(), picks = [order[r % 4], order[(r + 1) % 4]];
     return picks.map(function (k) {
       var c = ANGLES[k](h), pitch = c[1];
       if (S.world >= 3) pitch = 'In a ' + WORLD[S.world].toLowerCase() + ' world: ' + pitch.charAt(0).toLowerCase() + pitch.slice(1);
@@ -314,30 +316,35 @@
       .map(function (i) { return { i: i, s: scoreIdea(i) }; })
       .filter(function (x) { return x.s >= -3.5; })
       .sort(function (a, b) { return b.s - a.s; }).map(function (x) { return x.i; });
-    list = wishIdeas().concat(list);
     return list;
   }
   function storyPool() {
     var set = STORIES[S.goal] || STORIES.other;
     var list = set.filter(function (s) { return !taken(s[0]); }).slice().sort(function (a, b) { return Math.abs(a[2] - S.humor) - Math.abs(b[2] - S.humor); });
-    list = wishIdeas().map(function (w) { return [w[0], w[1], S.humor, true]; }).concat(list);
     return list;
   }
   function aiKey() { return S.route + '|' + strategyKey() + '|' + mustText(); }
-  function aiReady() { return S.ai && S.ai.key === aiKey() && S.ai.ideas && S.ai.ideas.length; }
-  function pool() {
-    var base = aiReady() ? S.ai.ideas.filter(function (i) { return !taken(i[0]); }) : (prem() ? ideaPool() : storyPool());
-    return base;
+  function aiReady() { return S.ai && S.ai.key === aiKey() && S.ai.batches && S.ai.batches.length; }
+  function tmplPool() { return prem() ? ideaPool() : storyPool(); }
+  // One round = 3 ideas. With the guest's own idea, 2 are fresh takes on it and 1 is new; every round is all-new.
+  function tmplRound(r) {
+    var w = wishIdeas(r).map(function (x) { return prem() ? x : [x[0], x[1], S.humor, true]; });
+    var per = 3 - w.length, rest = tmplPool();
+    return w.concat(rest.slice(r * per, r * per + per));
   }
-  function isPinned(it) { return prem() ? !!it[6] : it[3] === true; }
-  function pinned() { return pool().filter(isPinned).slice(0, 2); }
-  function others() { return pool().filter(function (it) { return !isPinned(it); }); }
-  function pageItems() { return pinned().concat(others().slice(S.page * 3, S.page * 3 + 3)); }
+  function tmplRounds() { var per = S.wish.trim() ? 1 : 3; return Math.min(MAX_ROUNDS, Math.max(1, Math.ceil(tmplPool().length / per))); }
+  function roundCount() { return aiReady() ? S.ai.batches.length : Math.min(tmplRounds(), S.tRounds || 1); } // rounds revealed so far
+  function pageItems() { return aiReady() ? (S.ai.batches[S.page] || []).filter(function (i) { return !taken(i[0]); }) : tmplRound(S.page); }
+  function pool() { // every idea shown so far, so a chosen one can always be found
+    if (aiReady()) return [].concat.apply([], S.ai.batches);
+    var all = []; for (var r = 0; r < tmplRounds(); r++) all = all.concat(tmplRound(r));
+    return all;
+  }
   function takenCount() {
     var all = prem() ? IDEAS.map(function (i) { return i[0]; }) : (STORIES[S.goal] || STORIES.other).map(function (s) { return s[0]; });
     return all.filter(taken).length;
   }
-  function pages() { return Math.max(1, Math.ceil(others().length / 3)); }
+  function pages() { return roundCount(); }
   function concept() {
     var p = pool(), it = null;
     if (prem()) it = p.filter(function (x) { return x[0] === S.idea; })[0];
@@ -348,7 +355,7 @@
   function firstSentence(t) { var m = t.match(/^[^.!?]+[.!?]/); return m ? m[0] : t; }
   function scripts(c) {
     if (!c) return [];
-    if (!Object.keys(WISH).length) wishIdeas();
+    if (!WISH[c[0]]) { wishIdeas(0); wishIdeas(1); }
     if (S.aiScripts && S.aiScripts[c[0]]) return S.aiScripts[c[0]];
     if (WISH[c[0]]) return wishScripts(c, WISH[c[0]]);
     return tmplScripts(c);
@@ -389,7 +396,7 @@
     var title = c[0];
     var act = prem() ? ['WIDE: the world of "' + title + '" opens.', 'The world reacts. Things get interesting.', biz() + ' steps in.', 'CLOSE-UP: the fix, the product, the moment.', 'PAYOFF: everyone feels ' + feeling() + '.', 'END CARD: logo and call to action.']
       : ['WIDE: the moment it all goes wrong.', 'CLOSE-UP: faces. Worry turns to hope.', biz() + ' arrives.', 'MEDIUM: your team at work.', 'PAYOFF: everyone feels ' + feeling() + '.', 'END CARD: logo and call to action.'];
-    if (!Object.keys(WISH).length) wishIdeas();
+    if (!WISH[c[0]]) { wishIdeas(0); wishIdeas(1); }
     var wm = WISH[c[0]];
     if (wm) { act[0] = 'OPEN on ' + wm.hero + '. ' + act[0]; act[3] = cap(wm.hero) + ' right in the middle of the action.'; }
     return act.map(function (a, i) { return { a: a, v: vo[i] }; });
@@ -546,8 +553,8 @@
   }
   function loadIdeas() {
     thinkWhile(ideaLines(), function () { return aiIdeas([], false); }, function (res) {
-      S.seen = aiKey(); S.page = 0; S.story = -1; S.idea = '';
-      S.ai = res ? { key: aiKey(), ideas: res, calls: 1 } : { key: aiKey(), ideas: [], failed: true };
+      S.seen = aiKey(); S.page = 0; S.tRounds = 1; S.story = -1; S.idea = '';
+      S.ai = res ? { key: aiKey(), batches: [res] } : { key: aiKey(), batches: [], failed: true };
     });
   }
   function loadScripts(c) {
@@ -844,12 +851,17 @@
       else body = list.map(function (it, k) {
         var on = prem() ? S.idea === it[0] : S.story === it[0];
         var tags = prem() && !it[6] ? '<span class="fits">FITS: ' + esc(it[2].join(' · ').toUpperCase()) + ' · ' + esc(WORLD[it[4]].toUpperCase()) + '</span>' : '';
-        return '<button class="story" data-a="pick" data-v="' + esc(it[0]) + '"' + pressed(on) + '>' + ((it[6] || it[3] === true) ? '<span class="badge">BUILT FROM YOUR IDEA</span>' : (S.page === 0 && k === pinned().length ? '<span class="badge">TOP MATCH</span>' : '')) +
+        return '<button class="story" data-a="pick" data-v="' + esc(it[0]) + '"' + pressed(on) + '>' + ((it[6] || it[3] === true) ? '<span class="badge">BUILT FROM YOUR IDEA</span>' : (k === list.filter(function (x) { return x[6] || x[3] === true; }).length ? '<span class="badge">TOP MATCH</span>' : '')) +
           '<b>' + esc(it[0]) + '</b><span>' + esc(fill(it[1])) + '</span>' + tags + '</button>' + (on ? scriptPicker() : '');
       }).join('');
-      body += UI.exhausted
-        ? '<div class="note"><span aria-hidden="true">✦</span><span>That\'s every idea that fits your inputs. Adjust your direction for a fresh batch.</span></div><button class="btn ghost" data-a="jump" data-v="' + dirStep() + '">Adjust my direction</button>'
-        : '<button class="btn ghost" data-a="more">Show me other ' + (prem() ? 'ideas' : 'stories') + '</button>' + (pinned().length ? '<p class="small" style="margin:0;text-align:center">Ideas built from your own input stay pinned at the top.</p>' : '');
+      var noun = prem() ? 'ideas' : 'stories', last = S.page + 1 >= MAX_ROUNDS || (!aiReady() && S.page + 1 >= tmplRounds());
+      body += '<p class="small" style="margin:0">Pick the concept you love. Scripts can be polished once you choose.</p>' +
+        '<div class="rounds">' + (S.page > 0 ? '<button class="btn ghost" data-a="prevRound">‹ Previous</button>' : '') +
+        '<span class="label">ROUND ' + (S.page + 1) + ' OF ' + MAX_ROUNDS + '</span>' +
+        (S.page + 1 < roundCount() ? '<button class="btn ghost" data-a="nextRound">Next ›</button>' : '') + '</div>' +
+        (UI.exhausted || (last && S.page + 1 >= roundCount())
+          ? '<div class="note"><span aria-hidden="true">✦</span><span>That\'s every round for these inputs. Most producers find their spot by now. Pick a favorite from any round, or adjust your direction for a fresh set.</span></div><button class="btn ghost" data-a="jump" data-v="' + dirStep() + '">Adjust my direction</button>'
+          : (S.page + 1 >= roundCount() ? '<button class="btn ghost" data-a="more">Show me 3 new ' + noun + '</button>' : ''));
     }
     return '<section class="' + cls() + '">' + top(routeChip()) + stage('pre', 2) +
       head(title, prem() ? 'You\'re the creative director. Pick an idea, choose a script, and make it yours.' : 'Pick a story, choose a script, and make it yours.') +
@@ -1141,16 +1153,20 @@
       case 'unselect': S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.board = null; S.locks.pre = false; save(); return render();
       case 'editScript': UI.editScript = true; S.scriptText = scriptText(); S.scriptText15 = scriptText15(); save(); return render();
       case 'doneEdit': UI.editScript = false; S.board = null; save(); return render();
+      case 'prevRound': if (S.page > 0) { S.page--; save(); render(); } return;
+      case 'nextRound': if (S.page + 1 < roundCount()) { S.page++; save(); render(); } return;
       case 'more':
         if (UI.thinking) return;
-        if (S.page + 1 < pages()) return think(['Going back to your inputs', 'Writing fresh ' + (prem() ? 'ideas' : 'stories') + ' that still fit'], function () { S.page++; S.story = -1; S.idea = ''; });
-        if (aiReady() && (S.ai.calls || 0) < 5) {
-          return thinkWhile(['Going back to your inputs', 'Keeping your must-haves in', 'Writing fresh ' + (prem() ? 'ideas' : 'stories') + ' that still fit'], function () { return aiIdeas(pool().map(function (x) { return x[0]; }), true); }, function (res) {
+        var lines = ['Going back to your inputs', S.wish.trim() ? 'Taking your idea in a new direction' : 'Keeping your must-haves in', 'Writing 3 new ' + (prem() ? 'ideas' : 'stories')];
+        if (S.page + 1 >= MAX_ROUNDS) { UI.exhausted = true; return render(); }
+        if (aiReady()) {
+          return thinkWhile(lines, function () { return aiIdeas(pool().map(function (x) { return x[0]; }), true); }, function (res) {
             var seen = pool().map(function (x) { return x[0].toLowerCase(); });
-            res = (res || []).filter(function (x) { return seen.indexOf(x[0].toLowerCase()) < 0; }).map(function (x) { if (prem()) x[6] = false; else x[3] = false; return x; });
-            if (res.length) { S.ai.ideas = S.ai.ideas.concat(res); S.ai.calls = (S.ai.calls || 1) + 1; S.page = pages() - 1; S.story = -1; S.idea = ''; } else UI.exhausted = true;
+            res = (res || []).filter(function (x) { return seen.indexOf(x[0].toLowerCase()) < 0; });
+            if (res.length) { S.ai.batches.push(res); S.page = S.ai.batches.length - 1; } else UI.exhausted = true;
           });
         }
+        if ((S.tRounds || 1) < tmplRounds()) return think(lines, function () { S.tRounds = (S.tRounds || 1) + 1; S.page = S.tRounds - 1; });
         UI.exhausted = true; return render();
       case 'resetBoard': if (confirm('Undo your edits and go back to the original storyboard?')) { S.board = null; save(); render(); } return;
       case 'addColor': S.colors.push('#888888'); save(); return render();

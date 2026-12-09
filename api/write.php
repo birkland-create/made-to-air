@@ -71,9 +71,10 @@ if ($task === 'ideas') {
   $world = $premiere
     ? "This is PREMIERE: the owner's big idea. Match the WORLD setting closely (Real world = grounded and cinematic; Total fantasy = anything goes, rendered with AI)."
     : "This is PRIME TIME: proven, real-world story formulas that work for local businesses. Keep every idea grounded in the real world.";
-  $wishRule = ($f['wish'] && !$more)
+  $wishRule = $f['wish']
     ? "The first 2 ideas must be developed FROM THE OWNER'S OWN IDEA, each taking it in a different creative direction (set fromWish true). The 3rd is your own best idea (fromWish false)."
-    : "Write fresh ideas (fromWish false)." . ($f['wish'] ? " They can still nod to the owner's idea." : '');
+      . ($more ? " This is a new round: all 3 must be genuinely new, including fresh takes on the owner's idea that differ from earlier rounds." : '')
+    : "Write 3 fresh ideas (fromWish false)." . ($more ? " This is a new round: make them clearly different from earlier rounds." : '');
   $mustRule = $f['musts'] ? "Every idea must naturally feature: {$f['musts']}." : '';
   $avoid = $exclude ? "Do not reuse or closely resemble these titles: " . implode('; ', $exclude) . "." : '';
   $user = $brief . "\n$world\n$wishRule\n$mustRule\n$avoid\n"

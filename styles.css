@@ -414,3 +414,7 @@ body.noscroll { overflow: hidden; }
 .theme-premiere .chip:not(.dark) { color: #F4EFE6; border-color: #5A5266; background: transparent; }
 .theme-premiere .btn.ghost { color: #1B1A16; }
 .theme-premiere .stack > .small, .theme-premiere .stack > p.small { color: #BDB4A3; }
+
+.rounds { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rounds .btn.ghost { min-height: 40px; font-size: 13px; padding: 0 12px; }
+.theme-premiere .rounds .label { color: #BDB4A3; }
