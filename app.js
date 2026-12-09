@@ -835,11 +835,26 @@
     });
     recRender();
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') { REC.phase = 'fallback'; return recRender(); }
-    var c = o.kind === 'video' ? { video: { facingMode: o.cam || 'user', width: { ideal: 1280 }, height: { ideal: 720 } }, audio: true } : { audio: true };
-    navigator.mediaDevices.getUserMedia(c).then(function (s) {
-      if (!REC) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
-      REC.stream = s; REC.phase = 'ready'; recRender();
-    }).catch(function () { if (REC) { REC.phase = 'fallback'; recRender(); } });
+    if (o.kind !== 'video') {
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+        if (!REC) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+        REC.stream = s; REC.phase = 'ready'; recRender();
+      }).catch(function () { if (REC) { REC.phase = 'fallback'; recRender(); } });
+      return;
+    }
+    startCam(o.cam || 'user');
+  }
+  // iPhones often ignore a gentle "back camera please", so ask for it exactly first, then fall back.
+  function startCam(facing) {
+    var r = REC; if (!r) return;
+    if (r.stream) { r.stream.getTracks().forEach(function (t) { t.stop(); }); r.stream = null; }
+    r.facing = facing; r.el.classList.toggle('back', facing === 'environment');
+    var size = { width: { ideal: 1280 }, height: { ideal: 720 } };
+    function ask(fm) { return navigator.mediaDevices.getUserMedia({ video: { facingMode: fm, width: size.width, height: size.height }, audio: true }); }
+    ask({ exact: facing }).catch(function () { return ask(facing); }).then(function (s) {
+      if (REC !== r) { s.getTracks().forEach(function (t) { t.stop(); }); return; }
+      r.stream = s; r.phase = 'ready'; recRender();
+    }).catch(function () { if (REC === r) { r.phase = 'fallback'; recRender(); } });
   }
   function closeRecorder() {
     if (!REC) return;
@@ -854,7 +869,7 @@
     var prompter = r.helper
       ? '<div class="prompter"><span class="dir">FOR YOUR HELPER</span><p class="line">Hold the phone sideways at chest height. Keep it still. Tap the red button, and we stop on our own.</p></div>'
       : '<div class="prompter"><span class="dir">' + esc(o.direction) + '</span><p class="line">' + esc(o.line) + '</p><span class="est">' + (o.shot ? 'We record ' + o.est + ' seconds, then stop on our own' : 'Aim for about ' + o.est + ' seconds') + '</span></div>';
-    var ghost = o.shot ? '<div class="fguide ' + (o.frame || 'medium') + '" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i><span class="gbox"><b>' + esc(o.guide || '') + '</b></span></div><div class="rotate-hint">Turn your phone sideways</div>' : '';
+    var ghost = o.shot ? '<div class="fguide ' + (o.frame || 'medium') + '" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i><span class="gbox"><b>' + esc(o.guide || '') + '</b></span></div><div class="rotate-hint" aria-hidden="true"><svg viewBox="0 0 64 64" width="72" height="72"><rect class="ph-icon" x="20" y="8" width="24" height="44" rx="4" fill="none" stroke="#F2B33D" stroke-width="3"/><circle cx="32" cy="46" r="1.8" fill="#F2B33D"/><path d="M50 22a20 20 0 0 1 4 12" fill="none" stroke="#FBF8F1" stroke-width="2.5" stroke-linecap="round"/><path d="M55.5 30l-1.5 5-4.5-2.5" fill="none" stroke="#FBF8F1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Turn your phone sideways</span></div>' : '';
     var body = '';
     if (r.phase === 'ask') body = '<div class="rec-center"><p>' + (o.kind === 'video' ? 'Allow the camera and microphone so we can roll.' : 'Allow the microphone so we can record.') + '</p></div>';
     if (live) {
@@ -874,7 +889,8 @@
       body = prompter + '<div class="rec-center"><p>' + (o.kind === 'video' ? 'Your browser opens the camera another way. Read your line above, then tap below to record.' : 'Record it with your phone\'s Voice Memos app, then choose the file here.') + '</p>' +
         '<label class="btn">' + (o.kind === 'video' ? 'Open camera' : 'Choose recording') + '<input type="file" class="hidden-file" accept="' + (o.kind === 'video' ? 'video/*" capture="' + (o.cam === 'environment' ? 'environment' : 'user') : 'audio/*') + '"></label></div>';
     }
-    r.el.innerHTML = '<div class="rec-top"><span class="label">' + esc(o.title) + '</span><button class="rec-x" data-r="close" aria-label="Close">✕</button></div>' + body;
+    var flip = o.kind === 'video' && r.phase === 'ready' ? '<button class="rec-x" data-r="flip" aria-label="Switch camera">⟲</button>' : '';
+    r.el.innerHTML = '<div class="rec-top"><span class="label">' + esc(o.title) + '</span><span class="rec-top-btns">' + flip + '<button class="rec-x" data-r="close" aria-label="Close">✕</button></span></div>' + body;
     if (live && o.kind === 'video') { var v = r.el.querySelector('video.preview'); if (v) { v.srcObject = r.stream; var p = v.play(); if (p && p.catch) p.catch(function () {}); } }
   }
   function recClick(e) {
@@ -882,6 +898,7 @@
     var a = t.getAttribute('data-r'), r = REC;
     if (a === 'close') return closeRecorder();
     if (a === 'helper') { r.helper = !r.helper; return recRender(); }
+    if (a === 'flip') { r.phase = 'ask'; recRender(); return startCam(r.facing === 'environment' ? 'user' : 'environment'); }
     if (a === 'start' || a === 'timer') {
       var lean = a === 'timer'; r.phase = 'count'; r.left = lean ? 10 : 3; recRender();
       var cd = setInterval(function () { if (!REC) return clearInterval(cd); r.left--; if (r.left > 0) return recRender(); clearInterval(cd); startRec(); }, lean ? 1000 : 800);
