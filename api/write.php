@@ -80,20 +80,20 @@ if ($task === 'ideas') {
   $user = $brief . "\n$world\n$wishRule\n$mustRule\n$avoid\n"
     . "Write 3 commercial concepts. Each needs a short, memorable title (2-5 words) and a logline of 2-3 vivid sentences describing what we see and why it works for this audience.\n"
     . 'Return: {"ideas":[{"title":"","logline":"","fits":["Heartfelt|Funny|Inspiring|Bold|Calm"],"world":0-4,"humor":0-4,"fromWish":true|false}]}';
-  $maxTokens = 1500;
+  $maxTokens = 6000;
 } elseif ($task === 'scripts') {
   $c = is_array($body['concept'] ?? null) ? $body['concept'] : [];
   $title = clean($c['title'] ?? '', 80); $log = clean($c['logline'] ?? '', 600);
   if (!$title) fail(400, 'no_concept');
   $user = $brief . "\nCONCEPT: \"$title\" — $log\n\n"
-    . "Write 3 voiceover scripts for this concept, each in a different style: \"Storyteller\" (narrative, builds to a payoff), \"Straight talk\" (direct, warm, confident), and \"Short & punchy\" (rhythmic, quick cuts).\n"
+    . "Write 3 voiceover scripts for this SAME concept. All three tell this exact concept: the same scenes, characters and moments described in the logline. Only the voiceover style changes, never the idea. Each one should clearly reference the concept's key scene so a first-time viewer can tell it's the same ad. Styles: \"Storyteller\" (narrative, builds to a payoff), \"Straight talk\" (direct, warm, confident), and \"Short & punchy\" (rhythmic, quick cuts).\n"
     . "Each style needs TWO lengths:\n"
     . "- s30: a full :30 broadcast script, 62-72 spoken words. It must feel like a complete story with a beginning, middle and payoff, not a list of facts.\n"
     . "- s15: a :15 cut for TV and social, 28-34 spoken words, keeping the same hook and payoff.\n"
     . "Both must say the business name, land the key message, and end with the call to action exactly as given. Write only the words that are spoken (no stage directions, no labels).\n"
     . ($f['musts'] ? "Feature: {$f['musts']}.\n" : '')
     . 'Return: {"scripts":[{"style":"Storyteller","s30":"","s15":""},{"style":"Straight talk","s30":"","s15":""},{"style":"Short & punchy","s30":"","s15":""}]}';
-  $maxTokens = 2000;
+  $maxTokens = 8000;
 } elseif ($task === 'rewrite') {
   $c = is_array($body['concept'] ?? null) ? $body['concept'] : [];
   $sc = is_array($body['script'] ?? null) ? $body['script'] : [];
@@ -107,7 +107,7 @@ if ($task === 'ideas') {
     . "Both must say the business name and end with the call to action exactly as given. Only spoken words, no labels or stage directions. "
     . "If the note asks for something you were told never to do (famous characters, invented claims), follow the spirit of the note without breaking those rules.\n"
     . 'Return: {"s30":"","s15":""}';
-  $maxTokens = 1200;
+  $maxTokens = 6000;
 } else {
   fail(400, 'unknown_task');
 }
@@ -123,7 +123,7 @@ $ch = curl_init('https://api.anthropic.com/v1/messages');
 curl_setopt_array($ch, [
   CURLOPT_POST => true,
   CURLOPT_RETURNTRANSFER => true,
-  CURLOPT_TIMEOUT => 75,
+  CURLOPT_TIMEOUT => 90,
   CURLOPT_HTTPHEADER => ['content-type: application/json', 'x-api-key: ' . $key, 'anthropic-version: 2023-06-01'],
   CURLOPT_POSTFIELDS => $payload,
 ]);

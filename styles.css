@@ -430,3 +430,6 @@ body.noscroll { overflow: hidden; }
 .script-opt .script-body { margin: 0; font-size: 15px; line-height: 1.5; }
 .script-opt .s15 { border-top: 1px dashed var(--line2); padding: 6px 0 0; }
 .script-opt > .btn { align-self: flex-start; }
+
+.pick-btn { align-self: flex-start; margin-top: 4px; min-height: 40px; padding: 0 14px; border-radius: 8px; background: transparent; border: 1px solid #B8AE98; color: #1B1A16; font-size: 14px; font-weight: 500; }
+.pick-btn:hover, .pick-btn:active { background: #F4EFE4; border-color: #1B1A16; }
