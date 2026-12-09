@@ -471,17 +471,17 @@ body.noscroll { overflow: hidden; }
 .theme-premiere .howto { background: #2A2722; color: #E8E1D2; }
 /* Shot camera: back camera is not mirrored; framing guide */
 .rec-ov.back video.preview { -webkit-transform: none; transform: none; }
-.ghost { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-.ghost i { position: absolute; background: rgba(255,255,255,.28); }
-.ghost .g1, .ghost .g2 { top: 0; bottom: 0; width: 1px; }
-.ghost .g1 { left: 33.33%; } .ghost .g2 { left: 66.66%; }
-.ghost .g3, .ghost .g4 { left: 0; right: 0; height: 1px; }
-.ghost .g3 { top: 33.33%; } .ghost .g4 { top: 66.66%; }
+.fguide { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.fguide i { position: absolute; background: rgba(255,255,255,.28); }
+.fguide .g1, .fguide .g2 { top: 0; bottom: 0; width: 1px; }
+.fguide .g1 { left: 33.33%; } .fguide .g2 { left: 66.66%; }
+.fguide .g3, .fguide .g4 { left: 0; right: 0; height: 1px; }
+.fguide .g3 { top: 33.33%; } .fguide .g4 { top: 66.66%; }
 .gbox { position: absolute; border: 2px dashed rgba(242,179,61,.9); border-radius: 10px; display: flex; align-items: flex-end; justify-content: center; padding: 6px; }
 .gbox b { font-size: 12px; font-weight: 600; color: #F2B33D; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
-.ghost.wide .gbox { left: 30%; right: 30%; top: 38%; bottom: 30%; }
-.ghost.medium .gbox { left: 22%; right: 22%; top: 30%; bottom: 22%; }
-.ghost.close .gbox { left: 12%; right: 12%; top: 22%; bottom: 18%; }
+.fguide.wide .gbox { left: 30%; right: 30%; top: 38%; bottom: 30%; }
+.fguide.medium .gbox { left: 22%; right: 22%; top: 30%; bottom: 22%; }
+.fguide.close .gbox { left: 12%; right: 12%; top: 22%; bottom: 18%; }
 .rotate-hint { display: none; position: absolute; z-index: 2; left: 50%; top: 26%; -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); background: rgba(0,0,0,.7); color: #F2B33D; font-size: 14px; padding: 8px 14px; border-radius: 20px; }
 @media (orientation: portrait) { .rec-ov.shot .rotate-hint { display: block; } }
 .rec-row { display: flex; align-items: center; justify-content: center; gap: 18px; }

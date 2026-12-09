@@ -815,7 +815,7 @@
     var prompter = r.helper
       ? '<div class="prompter"><span class="dir">FOR YOUR HELPER</span><p class="line">Hold the phone sideways at chest height. Keep it still. Tap the red button, and we stop on our own.</p></div>'
       : '<div class="prompter"><span class="dir">' + esc(o.direction) + '</span><p class="line">' + esc(o.line) + '</p><span class="est">' + (o.shot ? 'We record ' + o.est + ' seconds, then stop on our own' : 'Aim for about ' + o.est + ' seconds') + '</span></div>';
-    var ghost = o.shot ? '<div class="ghost ' + (o.frame || 'medium') + '" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i><span class="gbox"><b>' + esc(o.guide || '') + '</b></span></div><div class="rotate-hint">Turn your phone sideways</div>' : '';
+    var ghost = o.shot ? '<div class="fguide ' + (o.frame || 'medium') + '" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="g4"></i><span class="gbox"><b>' + esc(o.guide || '') + '</b></span></div><div class="rotate-hint">Turn your phone sideways</div>' : '';
     var body = '';
     if (r.phase === 'ask') body = '<div class="rec-center"><p>' + (o.kind === 'video' ? 'Allow the camera and microphone so we can roll.' : 'Allow the microphone so we can record.') + '</p></div>';
     if (live) {
