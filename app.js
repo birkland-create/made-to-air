@@ -517,12 +517,12 @@
   function stepDone(id) {
     switch (id) {
       case 'strategy': return !strategyGaps().length && !!S.ctaDetail.trim();
-      case 'direction': return !directionGaps().length;
+      case 'direction': return !!S.tone;
       case 'creative': return !!S.selected;
       case 'board': return !!S.locks.pre;
       case 'logo': return !!S.logoDone;
       case 'locations': return shotsFilmed() >= shotsNeeded() && S.releaseChecked && S.releaseName.trim().length > 2;
-      case 'camera': return Object.keys(S.takes).length >= 4 || !!S.locks.prod;
+      case 'camera': return scenes().every(function (x, k) { return S.takes[k]; }) || !!S.locks.prod;
       case 'music': return !!S.music;
       case 'voiceover': return !!S.voice;
       case 'sound': return !!(S.music && S.voice);
@@ -1184,14 +1184,29 @@
       '</section>' + foot('NEXT IN PRODUCTION', 'You on camera', 'Next');
   };
 
+  // On-camera scenes are the lines in the chosen script spoken on camera (any speaker except a V.O./narrator).
+  // Each scene keeps the action line just before it as its direction. Template scripts with no on-camera lines
+  // get one optional sign-off.
   function scenes() {
-    return [
-      ['Wide', 'Hello', 'Phone sideways, propped at chest height. Walk in from the side, stop, smile.', 'Hi, I\'m with ' + biz() + '.'],
-      ['Close-up', 'Your promise', 'Phone at eye level, an arm\'s length away. Look right at the lens.', S.message.trim() || 'We treat every customer like family.'],
-      ['Medium', 'Why us', 'Step back so we see you from the waist up. Talk like you\'re chatting with a neighbor.', 'When you need us, we\'ll be there.'],
-      ['Close-up', 'The sign-off', 'Back to eye level. Big finish, then hold your smile for two seconds.', ctaLine()]
-    ].map(function (s) { s.push(Math.max(2, secs(s[3]) + 1)); return s; });
+    var bl = parseScript(scriptText()), out = [], lastAct = '', cue = '';
+    bl.forEach(function (b) {
+      if (b.k === 'scene' || b.k === 'action') lastAct = b.k === 'action' ? b.t : lastAct;
+      if (b.k === 'cue') cue = b.t;
+      if (b.k === 'dia' && cue && !/V\.?O\.?|NARRATOR|O\.?S\.?/i.test(cue)) {
+        var who = cue.replace(/\(.*\)/, '').trim(), size = /CLOSE/i.test(lastAct) ? 'Close-up' : /WIDE/i.test(lastAct) ? 'Wide' : 'Medium';
+        out.push([size, who.charAt(0) + who.slice(1).toLowerCase(), (lastAct ? lastAct + ' ' : '') + 'Phone at eye level, propped or held by a helper. Look right at the lens.', b.t]);
+      }
+    });
+    if (!out.length) out.push(['Close-up', 'Optional sign-off', 'Phone at eye level, an arm\'s length away. Big smile, then hold it for two seconds.', ctaLine()]);
+    return out.slice(0, 6).map(function (s) { s.push(Math.max(2, secs(s[3]) + 1)); return s; });
   }
+  // A different script means a different shot list and different lines, so earlier footage is cleared (same script keeps it).
+  function resetCapture(v) {
+    var c = concept(), k = (c ? c[0] : '') + '|' + v;
+    if (S.capKey && S.capKey !== k) { S.takes = {}; media.takes = {}; S.shotsDone = {}; S.shotNotes = {}; media.shots = {}; }
+    S.capKey = k;
+  }
+  function scriptHasOnCamera() { var sc = scenes(); return !(sc.length === 1 && sc[0][1] === 'Optional sign-off'); }
   screens.camera = function () {
     var sc = scenes(), done = 0; sc.forEach(function (s, i) { if (S.takes[i]) done++; });
     var cur = 0; while (cur < sc.length && S.takes[cur]) cur++;
@@ -1205,10 +1220,10 @@
         '<button class="btn' + (now ? '' : ' ghost') + '" data-a="roll" data-v="' + i + '">' + (d ? 'Retake' : (now ? 'Roll camera' : 'Record this one')) + '</button></div>';
     }).join('');
     return '<section class="' + cls() + '">' + top(routeChip()) + stage('prod', 1) +
-      head('You on camera', done === sc.length ? 'All four scenes are in the can. You were great.' : 'Four tiny scenes. Your lines show up on screen, so there\'s nothing to memorize.') +
+      head('You on camera', done === sc.length ? 'All your scenes are in the can. You were great.' : scriptHasOnCamera() ? 'These are the lines your script gives you on camera. They show up on screen, so there\'s nothing to memorize.' : 'Your script is all voiceover, so you don\'t need to be on camera. Want to appear anyway? Record a quick sign-off.') +
       intro + '<div class="stack">' + list + '</div>' +
       '<p class="small" style="margin:0">Not feeling it today? Skip it. We\'ll build your spot from your locations and voiceover.</p>' +
-      '</section>' + foot('PRODUCTION', done ? done + ' of 4 scenes in the can' : 'Wrap production', done === 0 ? 'Skip for now' : 'Wrap production');
+      '</section>' + foot('PRODUCTION', done ? done + ' of ' + sc.length + ' in the can' : 'Wrap production', done === 0 ? 'Skip for now' : 'Wrap production');
   };
 
   function playBtn(action, v, label) { return '<span class="ring play-btn" data-a="' + action + '" data-v="' + v + '" role="button" tabindex="0" aria-label="Play ' + esc(label) + '"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path class="pl" d="M3 1.5v11l9-5.5z" fill="#1B1A16"/><path class="st" d="M3 3h8v8H3z" fill="#1B1A16"/></svg></span>'; }
@@ -1421,11 +1436,11 @@
         if (isAIConcept(wc[0])) { render(); scrollStack(); return loadScripts(wc); }
         return think(['Reading "' + wc[0] + '"', 'Writing three scripts'], function () { setTimeout(scrollStack, 0); });
       case 'retryScripts': UI.scriptsError = null; return loadScripts(concept());
-      case 'selectScript': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.selected = true; S.board = null; save(); render(); scrollStack(); return toast('Concept and script selected!');
+      case 'selectScript': resetCapture(v); S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.selected = true; S.board = null; save(); render(); scrollStack(); return toast('Concept and script selected!');
       case 'script': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.board = null; save(); return render();
       case 'select': S.selected = true; S.board = null; save(); render(); window.scrollTo(0, 0); return toast('Selected!');
       case 'unselect': S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; UI.tweakOpen = false; save(); render(); return scrollStack();
-      case 'selectEdit': S.script = +v; S.rewriteHist = []; S.selected = true; S.board = null; UI.tweakOpen = false; UI.editScript = true; S.scriptText = scriptText(); S.scriptText15 = scriptText15(); save(); render(); scrollStack(); return toast('Concept and script selected! Edit away.');
+      case 'selectEdit': resetCapture(v); S.script = +v; S.rewriteHist = []; S.selected = true; S.board = null; UI.tweakOpen = false; UI.editScript = true; S.scriptText = scriptText(); S.scriptText15 = scriptText15(); save(); render(); scrollStack(); return toast('Concept and script selected! Edit away.');
       case 'altShot': return openAlt(+v);
       case 'editScript': UI.tweakOpen = false; UI.editScript = true; S.scriptText = scriptText(); S.scriptText15 = scriptText15(); save(); return render();
       case 'doneEdit': UI.editScript = false; S.board = null; save(); return render();
@@ -1474,7 +1489,7 @@
   function roll(i) {
     var s = scenes()[i];
     openRecorder({ kind: 'video', title: 'SCENE ' + (i + 1) + ' · ' + s[0].toUpperCase(), direction: s[2], line: s[3], est: s[4], tip: 'Check behind you: tidy and well lit. Your sign or shop is perfect.', max: s[4] * 2 + 4,
-      onKeep: function (blob, d) { media.takes[i] = blob; S.takes[i] = d || true; save(); render(); if (Object.keys(S.takes).length === 4) toast('All four scenes in the can.'); } });
+      onKeep: function (blob, d) { media.takes[i] = blob; S.takes[i] = d || true; save(); render(); if (scenes().every(function (x, k) { return S.takes[k]; })) toast('All your scenes are in the can.'); } });
   }
   function openTease() {
     var el = document.createElement('div'); el.className = 'wrap-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');

@@ -131,8 +131,11 @@ if ($task === 'ideas') {
     . ($f['musts'] ? "Feature: {$f['musts']}.\n" : '')
     . ($wantFrames
       ? ($premiere
-        ? "Also write \"frames\": the 6 storyboard shots for this concept. Each is one short line of what we SEE, starting with a shot size (WIDE, MEDIUM or CLOSE-UP). Frame 3 shows the business arriving or stepping in. Frame 6 is the end card with the logo and call to action.\n"
-          . 'Return: {"frames":["","","","","",""],"script":{"style":"' . $style . '","s30":"","s15":""}}'
+        ? "Also write \"frames\": the 6 storyboard shots for this script, in its order. Each has: \"shot\" (one short line of what we SEE, starting with WIDE, MEDIUM or CLOSE-UP), "
+          . "\"by\" (\"ai\" for scenes the AI creates, \"film\" for real things only this business has that the owner should film on a phone, like their place, their people or their product, \"card\" for the logo and call-to-action end card), "
+          . "\"how\" (film shots only: one friendly sentence telling a non-filmmaker how to get it) and \"alt\" (film shots only: one or two easy backups if the people, place or props aren't available). "
+          . "Frame 6 is the card. Use 1 or 2 film shots (only what the AI can't invent); the rest are AI. Film shots must be things a business owner can really film in a few minutes.\n"
+          . 'Return: {"frames":[{"shot":"","by":"ai","how":"","alt":""}],"script":{"style":"' . $style . '","s30":"","s15":""}}'
         : "Also write \"frames\": the 6 storyboard shots for this script, in the order the idea needs. Each has: \"shot\" (one short line of what we SEE, starting with WIDE, MEDIUM or CLOSE-UP), "
           . "\"by\" (\"film\" if the owner films it on a phone, " . ($basic ? "" : "\"ai\" if it's one of the AI-made moments, ") . "\"card\" for the logo and call-to-action end card), "
           . "and \"how\" (for film shots only: one friendly sentence telling a non-filmmaker how to get it, e.g. where to stand, phone sideways, prop the phone and use the 10-second timer, or ask someone to hold it), "

@@ -513,5 +513,5 @@ details.alt span { display: block; margin-top: 6px; line-height: 1.45; }
 .alt-link { align-self: flex-start; background: none; border: 0; padding: 2px 0; font-size: 13px; font-style: italic; color: #6B6455; text-decoration: underline; text-underline-offset: 2px; }
 .theme-premiere .alt-link { color: #BDB4A3; }
 /* Premiere: the footer button keeps one dark color; the words turn from grey to gold when the step is complete */
-.theme-premiere .foot .btn { background: #1B1A16; color: #F2B33D; }
-.theme-premiere .foot .btn.wait { background: #1B1A16; color: #8C8576; }
+.theme-premiere .foot .btn, .theme-premiere .foot .btn.wait { background: #3A362E; color: #F2B33D; }
+.theme-premiere .foot .btn.wait { color: #8C8576; }
