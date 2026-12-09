@@ -9,6 +9,8 @@ window.MTA_CONFIG = {
 
   // Storyboard sketches (Google image model). Needs GEMINI_API_KEY in mta-secret.php.
   storyboardEndpoint: 'api/storyboard.php',
+  // Records created spots so the AI never writes the same idea for another business in that market.
+  claimEndpoint: 'api/claim.php',
 
   // Stripe Payment Links (public URLs from the Stripe dashboard). Leave blank until set up.
   paymentLinks: {

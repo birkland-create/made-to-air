@@ -149,7 +149,7 @@
   function tone() { return val('tone') || 'Any'; }
   function feeling() { return (val('feeling') || (prem() ? '' : 'good')).toLowerCase(); }
   function audienceText() { return S.audience.map(function (a) { return a === 'Other' ? (S.audienceOther.trim() || 'Other') : a; }).join(' & ') || 'everyone nearby'; }
-  function marketKey(m) { return String(m || '').toLowerCase().split(',')[0].replace(/[^a-z0-9]/g, ''); }
+  function marketKey(m) { return String(m || '').toLowerCase().split(',')[0].trim().replace(/\s+[a-z]{2}\.?$/, '').replace(/[^a-z0-9]/g, ''); } // "Columbia, TN" and "Columbia Tn" match
   function marketName() { return S.market.trim().split(',')[0] || 'your market'; }
   function pkg() { return PACKAGES[S.pkg]; }
   function prem() { return S.route === 'premiere'; }
@@ -213,8 +213,11 @@
     return list;
   }
   function taken(title) { var m = marketKey(S.market); return !!m && claims().some(function (c) { return c.m === m && c.c === title; }); }
-  function claim(title) {
+  function claim(title, logline) {
     try { var l = JSON.parse(localStorage.getItem(CLAIMS_KEY) || '[]'); l.push({ c: title, m: marketKey(S.market), at: Date.now() }); localStorage.setItem(CLAIMS_KEY, JSON.stringify(l)); } catch (e) {}
+    // Also record it on the server, so the AI won't write this idea for anyone else in this market.
+    if (CFG.claimEndpoint && window.fetch) fetch(CFG.claimEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ market: S.market, title: title, logline: logline || '', industry: S.industry, order: (S.order && S.order.id) || '' }) }).catch(function () {});
   }
 
   // ---------- navigation ----------
@@ -594,9 +597,7 @@
       '<button class="link" data-a="jump" data-v="' + dirStep() + '">Edit</button></div>';
   }
   function exclusive() {
-    var n = takenCount();
-    return '<div class="exclusive"><span aria-hidden="true">★</span><span><b>Exclusive in ' + esc(marketName()) + '.</b> Once you create your spot, its concept and script are retired here for everyone else, in every industry.' +
-      (n ? ' ' + n + ' idea' + (n > 1 ? 's are' : ' is') + ' already taken here, so you won\'t see ' + (n > 1 ? 'them' : 'it') + '.' : '') + '</span></div>';
+    return '<div class="exclusive"><span aria-hidden="true">★</span><span><b>Exclusive in ' + esc(marketName()) + '.</b> Written from your answers, just for you. Once you create your spot, nobody else in ' + esc(marketName()) + ' will get an ad built on the same idea, in any industry.</span></div>';
   }
   // ---------- AI writer (Claude, through api/write.php) ----------
   function takenTitles() { var m = marketKey(S.market); return claims().filter(function (c) { return c.m === m; }).map(function (c) { return c.c; }); }
@@ -681,7 +682,7 @@
   function ideaLines() {
     var l = ['Reading your strategy for ' + biz(), 'Studying what ' + audienceText().toLowerCase() + ' care about', 'Setting the world: ' + WORLD[S.world].toLowerCase() + ', ' + HUMOR[S.humor].toLowerCase()];
     if (S.wish.trim() || S.musts.length) l.push('Building around your idea' + (mustText() ? ' and ' + mustText().toLowerCase() : ''));
-    l.push('Leaving out anything already taken in ' + marketName(), 'Writing ' + (prem() ? 'ideas' : 'stories') + ' in a ' + tone().toLowerCase() + ' tone');
+    l.push('Making sure it\'s one of a kind in ' + marketName(), 'Writing ' + (prem() ? 'ideas' : 'stories') + ' in a ' + tone().toLowerCase() + ' tone');
     return l;
   }
   function loadIdeas() {
@@ -1327,7 +1328,7 @@
       '<div class="card"><span class="label">HOW REVISIONS WORK</span>' +
         [['First cut', 'In your inbox within 2 business days.'], ['Your ' + rounds(), 'Pin notes on the timeline. Batch them so each round counts. That\'s your total, so make them count.'], ['Small tweaks are free', 'Text, a music swap or logo size don\'t use a round.']]
           .map(function (s, i) { return '<div class="tl"><span class="n">' + (i + 1) + '</span><span><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span></span></div>'; }).join('') + '</div>' +
-      '<div class="exclusive"><span aria-hidden="true">★</span><span>When you generate, "' + esc(c[0]) + '" is retired in ' + esc(marketName()) + '. Nobody else there can use it.</span></div>' +
+      '<div class="exclusive"><span aria-hidden="true">★</span><span>When you generate, "' + esc(c[0]) + '" is yours in ' + esc(marketName()) + '. Nobody else there will get an ad built on the same idea.</span></div>' +
       '<button class="btn big" data-a="generate"' + (allOk ? '' : ' disabled') + '>Generate my spot</button>' +
       (allOk ? '' : '<p class="small" style="text-align:center;margin:-6px 0 0">' + (miss.length ? 'Add the missing pieces and confirm each item to generate.' : 'Confirm each item to generate.') + '</p>') + '</section>';
   };
@@ -1344,10 +1345,10 @@
 
   var FAQ = [
     ['How much does a commercial usually cost?', 'A typical local shoot runs $3,000 to $15,000 and takes weeks. With Made to Air you build it yourself, starting at $99.'],
-    ['Will someone else in town get the same ad?', 'No. When you create your spot, its concept and script are retired in your market for everyone else, in every industry.'],
+    ['Will someone else in town get the same ad?', 'No. Every spot is written from your own answers. Once you create yours, we won\'t build anyone else in your market an ad on the same idea, in any industry.'],
     ['When do I pay?', 'When you hit Create my spot at the end. You can build, change and explore everything for free first.'],
     ['What\'s the difference between Premiere and Prime Time?', 'Premiere is for your biggest idea, from the real world to total fantasy. Prime Time uses story formulas proven to work for local businesses, and it\'s ready faster.'],
-    ['How are ideas picked for me?', 'They\'re built from your inputs: your goal, audience, message, tone, world and humor. Ideas that clash with your business are left out, and anything already taken in your market is removed.'],
+    ['How are ideas picked for me?', 'They\'re built from your inputs: your goal, audience, message, tone, world and humor. Ideas that clash with your business are left out, and we steer clear of ideas already made for someone else in your market.'],
     ['Can I switch paths?', 'Yes, before you pay. Switching resets your idea, script and storyboard.'],
     ['Can I pay over time?', 'On-Air and Director\'s Cut can be split into 4 payments at checkout.'],
     ['How do revisions work?', 'Screen Test includes 1 revision round, On-Air 2 and Director\'s Cut 3. Small tweaks like text, a music swap or logo size don\'t use a round. Batch your notes to make each round count.'],
@@ -1518,7 +1519,7 @@
   }
   function generate() {
     if (missing().length) return render();
-    var c = concept(); if (c) claim(c[0]);
+    var c = concept(); if (c) claim(c[0], c[1]);
     S.generated = true; save(); go('done');
   }
 

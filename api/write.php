@@ -95,6 +95,18 @@ if ($task === 'ideas') {
     : "Write 3 fresh ideas (fromWish false)." . ($more ? " This is a new round: make them clearly different from earlier rounds." : '');
   $mustRule = $f['musts'] ? "Every idea must naturally feature: {$f['musts']}." : '';
   $avoid = $exclude ? "Do not reuse or closely resemble these titles: " . implode('; ', $exclude) . "." : '';
+  // Ideas already made for other businesses in this market (see claim.php): never write the same premise again.
+  $claimsFile = dirname(__DIR__, 2) . '/mta-claims.jsonl';
+  $mk = preg_replace('/[^a-z0-9]/', '', preg_replace('/\s+[a-z]{2}\.?$/', '', trim(strtolower(explode(',', $f['market'])[0]))));
+  $taken = [];
+  if ($mk && is_readable($claimsFile)) {
+    foreach (file($claimsFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $ln) {
+      $c = json_decode($ln, true);
+      if (is_array($c) && ($c['m'] ?? '') === $mk) $taken[] = clean($c['title'] ?? '', 80) . ': ' . clean($c['logline'] ?? '', 200);
+    }
+    $taken = array_slice($taken, -40);
+  }
+  if ($taken) $avoid .= "\nThese ideas were already made for other businesses in this market. Do not write anything with the same premise, central image or a close variation:\n- " . implode("\n- ", $taken);
   $user = $brief . "\n$world\n$wishRule\n$mustRule\n$avoid\n"
     . ($premiere
       ? "Write 3 commercial concepts. Each needs a short, memorable title (2-5 words) and a logline of 2-3 vivid sentences describing what we see and why it works for this audience.\n"
