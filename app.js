@@ -363,8 +363,34 @@
     if (!WISH[c[0]]) { wishIdeas(0); wishIdeas(1); }
     if (S.aiScripts && S.aiScripts[c[0]]) return S.aiScripts[c[0]];
     if (isAIConcept(c[0])) return [];
-    if (WISH[c[0]]) return wishScripts(c, WISH[c[0]]);
-    return tmplScripts(c);
+    var t = WISH[c[0]] ? wishScripts(c, WISH[c[0]]) : tmplScripts(c);
+    return t.map(function (x) { return [x[0], asScreenplay(c, x[1]), asScreenplay(c, x[2])]; });
+  }
+  // ---------- screenplay format ----------
+  // Scripts are plain text: INT./EXT. scene lines, action lines, and a SPEAKER line before each spoken line.
+  function isCue(l) { var core = l.replace(/\([^)]*\)/g, '').trim(); return l.length <= 40 && /[A-Z]/.test(l) && !/[a-z]/.test(l) && core && !/[.!?,]$/.test(core); }
+  function parseScript(t) {
+    var lines = String(t || '').replace(/\r/g, '').split('\n'), out = [], i = 0;
+    while (i < lines.length) {
+      var l = lines[i].trim();
+      if (!l) { i++; continue; }
+      if (/^(INT\.|EXT\.|INT\.?\/EXT\.?|I\/E\b)/i.test(l)) { out.push({ k: 'scene', t: l.toUpperCase() }); i++; continue; }
+      if (isCue(l) && (lines[i + 1] || '').trim()) {
+        out.push({ k: 'cue', t: l }); i++;
+        while (i < lines.length && lines[i].trim()) { var d = lines[i].trim(); out.push(/^\(.*\)$/.test(d) ? { k: 'paren', t: d } : { k: 'dia', t: d }); i++; }
+        continue;
+      }
+      out.push({ k: 'action', t: l.replace(/^\*+|\*+$/g, '') }); i++;
+    }
+    if (!out.some(function (b) { return b.k === 'dia'; })) return [{ k: 'cue', t: 'NARRATOR (V.O.)' }, { k: 'dia', t: String(t || '').trim() }]; // plain text = narration
+    return out;
+  }
+  function spoken(t) { return parseScript(t).filter(function (b) { return b.k === 'dia'; }).map(function (b) { return b.t; }).join(' '); }
+  function renderScript(t) {
+    return '<div class="screenplay">' + parseScript(t).map(function (b) { return '<div class="sp-' + b.k + '">' + esc(b.t) + '</div>'; }).join('') + '</div>';
+  }
+  function asScreenplay(c, text) {
+    return (S.world >= 3 ? 'EXT. ' : 'INT./EXT. ') + biz().toUpperCase() + ' - DAY\n\n' + firstSentence(c[1]) + '\n\nNARRATOR (V.O.)\n' + text;
   }
   function scriptText() { if (S.scriptText) return S.scriptText; var s = scripts(concept())[S.script]; return s ? s[1] : ''; }
   function scriptText15() { if (S.scriptText15) return S.scriptText15; var s = scripts(concept())[S.script]; return s ? s[2] : ''; }
@@ -393,7 +419,7 @@
 
   // ---------- storyboard ----------
   function defaultBoard() {
-    var c = concept() || ['Your story', ''], cl = ctaLine(), full = scriptText();
+    var c = concept() || ['Your story', ''], cl = ctaLine(), full = spoken(scriptText());
     var body = full.slice(-cl.length) === cl ? full.slice(0, -cl.length).trim() : full;
     var lines = (body.match(/"[^"]+"[.!?]?|[^.!?"]+[.!?]+/g) || [body]).map(function (l) { return l.trim(); }).filter(Boolean);
     var vo = ['', '', '', '', '', cl];
@@ -707,7 +733,7 @@
   function playVoice(v, btn) {
     stopAudio();
     if (!window.speechSynthesis) return toast('Voice previews aren\'t available in this browser.');
-    var u = new SpeechSynthesisUtterance((scriptText().match(/[^.!?]+[.!?]+/g) || []).slice(0, 2).join(' ').trim() || 'Hi, this is ' + biz() + '.');
+    var u = new SpeechSynthesisUtterance((spoken(scriptText()).match(/[^.!?]+[.!?]+/g) || []).slice(0, 2).join(' ').trim() || 'Hi, this is ' + biz() + '.');
     var vs = window.speechSynthesis.getVoices().filter(function (x) { return /^en(-|_)US/i.test(x.lang); });
     if (vs.length) u.voice = vs[{ warm: 0, deep: 1, bright: 2, southern: 3 }[v[0]] % vs.length];
     u.pitch = v[3]; u.rate = v[4];
@@ -887,16 +913,18 @@
       var st = scripts(c)[S.script] || ['Your script'], txt = scriptText(), t15 = scriptText15();
       body = '<div class="selected"><span class="label">' + (S.locks.pre ? 'LOCKED IN' : 'SELECTED') + '</span><b>' + esc(c[0]) + ' · ' + esc(st[0]) + '</b></div>' +
         '<div class="story picked"><span>' + esc(c[1]) + '</span>' +
-        '<div class="script-sel"><div class="row"><span class="label">:30 · TV AND RADIO</span><span id="t30">' + timeChip(txt, 30) + '</span></div>' +
-        (UI.editScript ? '<textarea class="script-edit" rows="7" data-in="scriptText">' + esc(txt) + '</textarea>' : '<p>' + esc(txt) + '</p>') + '</div>' +
-        '<div class="script-sel"><div class="row"><span class="label">:15 · TV AND SOCIAL</span><span id="t15">' + timeChip(t15, 15) + '</span></div>' +
-        (UI.editScript ? '<textarea class="script-edit" rows="4" data-in="scriptText15">' + esc(t15) + '</textarea><button class="pick-btn" data-a="doneEdit">Done editing</button>' : '<p>' + esc(t15) + '</p>') + '</div>' +
+        '<div class="script-sel"><div class="row"><span class="label">:30 · TV AND RADIO</span><span id="t30">' + timeChip(spoken(txt), 30) + '</span></div>' +
+        (UI.editScript ? '<textarea class="script-edit" rows="12" data-in="scriptText">' + esc(txt) + '</textarea>' : renderScript(txt)) + '</div>' +
+        '<div class="script-sel"><div class="row"><span class="label">:15 · TV AND SOCIAL</span><span id="t15">' + timeChip(spoken(t15), 15) + '</span></div>' +
+        (UI.editScript ? '<textarea class="script-edit" rows="8" data-in="scriptText15">' + esc(t15) + '</textarea><p class="small" style="margin:0">Keep the layout: scene lines start with INT. or EXT., and each speaker\'s name goes in CAPS on its own line above their words.</p><button class="pick-btn" data-a="doneEdit">Done editing</button>' : renderScript(t15)) + '</div>' +
         (UI.editScript ? '' : (UI.tweakOpen || UI.rewriting ? tweakPanel() : '<div class="row" style="justify-content:flex-start;gap:8px"><button class="pick-btn" data-a="editScript">Edit</button><button class="pick-btn" data-a="openTweak">Tweak</button></div>')) + '</div>' +
-        '<button class="back-link" data-a="unselect">‹ Back to voiceovers</button>';
+        '<button class="back-link" data-a="unselect">‹ Back to scripts</button>';
     } else if (c) {
       body = '<div class="selected"><span class="label">CONCEPT SELECTED · STEP 1 OF 2 ✓</span><b>' + esc(c[0]) + '</b><span class="sel-log">' + esc(c[1]) + '</span>' +
         '</div><button class="back-link" data-a="unpick">‹ Back to concepts</button>' +
-        '<div class="step-head"><span class="label">STEP 2 OF 2 · CHOOSE THE VOICEOVER</span><span class="small">Same concept, same scenes. These are three ways to say it. Each comes in a :30 and a :15, and you can tweak it after you choose.</span></div>' + scriptPicker();
+        (S.scriptsAsked === c[0] || (S.aiScripts && S.aiScripts[c[0]])
+          ? '<div class="step-head"><span class="label">STEP 2 OF 2 · CHOOSE THE SCRIPT</span><span class="small">Same concept, same scenes. Three ways to tell it, each in a :30 and a :15. You can tweak it after you choose.</span></div>' + scriptPicker()
+          : '<div class="card write-gate"><span class="label">STEP 2 OF 2 · THE SCRIPT</span><b>Happy with "' + esc(c[0]) + '"?</b><span class="small">Our writer will draft three scripts for this concept, each in a :30 and a :15.</span><button class="btn" data-a="writeScripts">Write my scripts</button></div>');
     } else {
       var list = pageItems();
       if (!list.length) body = '<div class="note"><span aria-hidden="true">✦</span><span>Nothing fits that combination yet. Try a different world or humor level.</span></div>';
@@ -923,17 +951,17 @@
   };
   function scriptPicker() {
     var c = concept();
-    if (c && UI.scriptsLoading === c[0]) return '<div class="scripts"><div class="thinking" style="min-height:0;border:none;padding:6px 0"><span class="spark" aria-hidden="true"></span><div><div class="now">Writing your :30 and :15 scripts</div></div></div></div>';
+    if (c && UI.scriptsLoading === c[0]) return '<div class="scripts"><div class="thinking" style="min-height:0;border:none;padding:6px 0"><span class="spark" aria-hidden="true"></span><div><div class="now">Writing your scripts</div></div></div></div>';
     var list = scripts(c);
     if (!list.length) {
       if (UI.scriptsError === c[0]) return '<div class="note"><span aria-hidden="true">!</span><span>We couldn\'t write the voiceovers just now.</span><button class="btn ghost small-btn" style="margin-left:auto" data-a="retryScripts">Try again</button></div>';
       return '<div class="scripts"><div class="thinking" style="min-height:0;border:none;padding:6px 0"><span class="spark" aria-hidden="true"></span><div><div class="now">Writing your voiceovers</div></div></div></div>';
     }
     return '<div class="stack">' + list.map(function (s, i) {
-      return '<div class="script-opt card"><div class="row"><span class="label">VOICEOVER ' + (i + 1) + ' · ' + esc(s[0].toUpperCase()) + '</span>' + timeChip(s[1], 30) + '</div>' +
-        '<p class="script-body">' + esc(s[1]) + '</p>' +
-        '<details class="s15"><summary><span class="label">SEE THE :15 VERSION</span>' + timeChip(s[2], 15) + '</summary><p>' + esc(s[2]) + '</p></details>' +
-        '<button class="pick-btn" data-a="selectScript" data-v="' + i + '">Choose this voiceover</button></div>';
+      return '<div class="script-opt card"><div class="row"><span class="label">SCRIPT ' + (i + 1) + ' · ' + esc(s[0].toUpperCase()) + ' · :30</span>' + timeChip(spoken(s[1]), 30) + '</div>' +
+        renderScript(s[1]) +
+        '<details class="s15"><summary><span class="label">SEE THE :15 VERSION</span>' + timeChip(spoken(s[2]), 15) + '</summary>' + renderScript(s[2]) + '</details>' +
+        '<button class="pick-btn" data-a="selectScript" data-v="' + i + '">Choose this script</button></div>';
     }).join('') + '</div>';
   }
 
@@ -1078,7 +1106,7 @@
   };
 
   screens.voiceover = function () {
-    var txt = scriptText() || (S.board || []).map(function (f) { return f.v; }).join(' '), est = secs(txt);
+    var txt = spoken(scriptText()) || (S.board || []).map(function (f) { return f.v; }).join(' '), est = secs(txt);
     var list = VOICES.map(function (v) {
       return '<div class="voice"' + pressed(S.voice === v[0]) + '>' + playBtn('playVoice', v[0], v[1]) +
         '<button class="pick" data-a="choose" data-f="voice" data-v="' + v[0] + '"><b style="font-size:15px">' + esc(v[1]) + '</b><br><span class="small">' + esc(v[2]) + '</span></button>' +
@@ -1239,12 +1267,17 @@
         if (['goal', 'tone', 'feeling'].indexOf(f) > -1 && !S.selected) { S.story = -1; S.idea = ''; S.board = null; }
         save(); return render();
       case 'toggle': var arr = S[f], at = arr.indexOf(v); if (at > -1) arr.splice(at, 1); else arr.push(v); save(); return render();
-      case 'pick': if (prem()) S.idea = v; else S.story = v; S.script = 0; S.scriptText = ''; S.scriptText15 = ''; S.selected = false; S.board = null; save(); render(); scrollStack(); return loadScripts(concept());
+      case 'pick': if (prem()) S.idea = v; else S.story = v; S.script = 0; S.scriptText = ''; S.scriptText15 = ''; S.selected = false; S.board = null; save(); render(); return scrollStack();
       case 'unpick': S.story = -1; S.idea = ''; S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; UI.tweakOpen = false; save(); render(); return scrollStack();
       case 'sketch': return sketch(false);
       case 'redraw': if (S.redraws < 2) return sketch(true); return;
+      case 'writeScripts':
+        var wc = concept(); if (!wc) return;
+        S.scriptsAsked = wc[0]; save();
+        if (isAIConcept(wc[0])) { render(); scrollStack(); return loadScripts(wc); }
+        return think(['Reading "' + wc[0] + '"', 'Writing three scripts'], function () { setTimeout(scrollStack, 0); });
       case 'retryScripts': UI.scriptsError = null; return loadScripts(concept());
-      case 'selectScript': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.selected = true; S.board = null; save(); render(); scrollStack(); return toast('Concept and voiceover selected. A producer\'s first big call.');
+      case 'selectScript': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.selected = true; S.board = null; save(); render(); scrollStack(); return toast('Concept and script selected. A producer\'s first big call.');
       case 'script': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.board = null; save(); return render();
       case 'select': S.selected = true; S.board = null; save(); render(); window.scrollTo(0, 0); return toast('Selected. A producer\'s first big call.');
       case 'unselect': S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; UI.tweakOpen = false; save(); render(); return scrollStack();
@@ -1298,7 +1331,7 @@
       onKeep: function (blob, d) { media.takes[i] = blob; S.takes[i] = d || true; save(); render(); if (Object.keys(S.takes).length === 4) toast('All four scenes in the can.'); } });
   }
   function recordVoice() {
-    var line = scriptText() || (S.board || []).map(function (f) { return f.v; }).join(' '), est = secs(line);
+    var line = spoken(scriptText()) || (S.board || []).map(function (f) { return f.v; }).join(' '), est = secs(line);
     openRecorder({ kind: 'audio', title: 'YOUR VOICEOVER', direction: 'Read it like you\'re telling a neighbor. Smile while you talk; people can hear it.', line: line, est: est, tip: 'Quiet room, phone a hand\'s width from your mouth.', max: Math.max(est * 2, 20) + 5,
       onKeep: function (blob, d) { media.voice = blob; S.voice = 'own'; S.voiceSecs = d || 0; save(); render(); } });
   }
@@ -1323,8 +1356,8 @@
       if (f === 'releaseName' && t.value.trim() && !S.releaseDate) S.releaseDate = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
       if (f === 'wish') { var b = document.getElementById('wishWarn'), w = fitWarning(t.value); if (b) { b.hidden = !w; b.lastChild.textContent = w; } }
       if (f === 'ctaDetail') { var cb = document.getElementById('ctaWarn'), cw = ctaWarning(); if (cb) { cb.hidden = !cw; cb.lastChild.textContent = cw; } }
-      if (f === 'scriptText') { var st = document.getElementById('t30'); if (st) st.innerHTML = timeChip(t.value, 30); }
-      if (f === 'scriptText15') { var s15 = document.getElementById('t15'); if (s15) s15.innerHTML = timeChip(t.value, 15); }
+      if (f === 'scriptText') { var st = document.getElementById('t30'); if (st) st.innerHTML = timeChip(spoken(t.value), 30); }
+      if (f === 'scriptText15') { var s15 = document.getElementById('t15'); if (s15) s15.innerHTML = timeChip(spoken(t.value), 15); }
       if (['message', 'business', 'ctaDetail', 'insight'].indexOf(f) > -1 && !S.locks.pre) S.board = null;
       save(); return;
     }

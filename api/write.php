@@ -48,6 +48,13 @@ if (!is_array($body)) fail(400, 'bad_json');
 $task = $body['task'] ?? '';
 $in = is_array($body['inputs'] ?? null) ? $body['inputs'] : [];
 function clean($v, $max = 300) { return mb_substr(trim(preg_replace('/\s+/', ' ', strip_tags((string)$v))), 0, $max); }
+// Keeps line breaks (scripts are laid out line by line).
+function cleanBlock($v, $max = 2400) { $t = str_replace("\r", '', strip_tags((string)$v)); $t = preg_replace('/[ \t]+/', ' ', $t); $t = preg_replace('/\n{3,}/', "\n\n", $t); return mb_substr(trim($t), 0, $max); }
+$FORMAT = "Write each script in simple screenplay format, as plain text with a blank line between elements:\n"
+  . "- A scene heading on its own line in capitals, starting with INT. (inside) or EXT. (outside), then the place and time, e.g. EXT. SUNRISE SONG FARM - MORNING. Use 1 to 3 scene headings.\n"
+  . "- Action lines: short plain sentences describing what we see.\n"
+  . "- Before every spoken line, the speaker's name in capitals on its own line (e.g. NARRATOR (V.O.), OWNER, CUSTOMER), with the spoken words on the next line.\n"
+  . "- No markdown, no asterisks, no bullet points. Word counts count only the spoken words.\n";
 $f = [];
 foreach (['route', 'business', 'industry', 'market', 'audience', 'insight', 'goal', 'message', 'feeling', 'tone', 'world', 'humor', 'wish', 'musts', 'cta'] as $k) $f[$k] = clean($in[$k] ?? '');
 $sensitive = !empty($in['sensitive']);
@@ -95,7 +102,7 @@ if ($task === 'ideas') {
     . "Each style needs TWO lengths:\n"
     . "- s30: a full :30 broadcast script, 62-72 spoken words. It must feel like a complete story with a beginning, middle and payoff, not a list of facts.\n"
     . "- s15: a :15 cut for TV and social, 28-34 spoken words, keeping the same hook and payoff.\n"
-    . "Both must say the business name, land the key message, and end with the call to action exactly as given. Write only the words that are spoken (no stage directions, no labels).\n"
+    . "Both must say the business name, land the key message, and end with the call to action exactly as given.\n" . $FORMAT
     . ($f['musts'] ? "Feature: {$f['musts']}.\n" : '')
     . "Also write \"frames\": the 6 storyboard shots for this concept (the same shots work for all three voiceovers). Each is one short line of what we SEE, starting with a shot size (WIDE, MEDIUM or CLOSE-UP). Frame 3 shows the business arriving or stepping in. Frame 6 is the end card with the logo and call to action.\n"
     . 'Return: {"frames":["","","","","",""],"scripts":[{"style":"Storyteller","s30":"","s15":""},{"style":"Straight talk","s30":"","s15":""},{"style":"Short & punchy","s30":"","s15":""}]}';
@@ -104,13 +111,13 @@ if ($task === 'ideas') {
   $c = is_array($body['concept'] ?? null) ? $body['concept'] : [];
   $sc = is_array($body['script'] ?? null) ? $body['script'] : [];
   $title = clean($c['title'] ?? '', 80); $log = clean($c['logline'] ?? '', 600);
-  $s30 = clean($sc['s30'] ?? '', 1200); $s15 = clean($sc['s15'] ?? '', 600); $note = clean($body['note'] ?? '', 240);
+  $s30 = cleanBlock($sc['s30'] ?? '', 2400); $s15 = cleanBlock($sc['s15'] ?? '', 1400); $note = clean($body['note'] ?? '', 240);
   if (!$s30 || !$note) fail(400, 'nothing_to_rewrite');
   $user = $brief . "\nCONCEPT: \"$title\" — $log\n\nCURRENT :30 SCRIPT:\n$s30\n\nCURRENT :15 SCRIPT:\n$s15\n\n"
     . "THE OWNER'S NOTE: \"$note\"\n\n"
     . "Rewrite both scripts to follow the owner's note. Keep the same concept. Keep what already works; change what the note asks for.\n"
     . "- s30: 62-72 spoken words (fewer only if the note asks for shorter). s15: 28-34 spoken words.\n"
-    . "Both must say the business name and end with the call to action exactly as given. Only spoken words, no labels or stage directions. "
+    . "Both must say the business name and end with the call to action exactly as given. Keep the same screenplay layout.\n" . $FORMAT
     . "If the note asks for something you were told never to do (famous characters, invented claims), follow the spirit of the note without breaking those rules.\n"
     . 'Return: {"s30":"","s15":""}';
   $maxTokens = 6000;

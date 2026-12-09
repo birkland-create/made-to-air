@@ -442,3 +442,14 @@ body.noscroll { overflow: hidden; }
 .pic.sketch { border: 1px solid #DCD4C2; }
 .pic .tc { background: rgba(27,26,22,.75); color: #FBF8F1; border-radius: 3px; padding: 1px 4px; }
 .sketch-gate { border: 2px dashed #F2B33D; }
+
+/* Screenplay layout */
+.screenplay { display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.5; margin: 4px 0; }
+.sp-scene { font-family: var(--mono); font-weight: 500; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; margin-top: 4px; }
+.sp-action { font-style: italic; color: #4A4536; }
+.sp-cue { font-family: var(--mono); font-size: 12px; letter-spacing: .06em; text-align: center; margin: 4px 0 -8px; }
+.sp-paren { font-size: 13px; text-align: center; color: #6B6455; margin-bottom: -6px; }
+.sp-dia { padding: 0 8%; text-align: left; }
+.script-edit { font-family: var(--mono); font-size: 13px; line-height: 1.5; }
+.write-gate { border: 2px dashed #F2B33D; }
+.write-gate .btn { align-self: flex-start; }
