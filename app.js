@@ -269,6 +269,10 @@
   };
   var WISH = {}; // title -> { angle, hero }
   var MAX_ROUNDS = 5; // idea rounds per strategy (3 ideas each)
+  var DAILY_ROUNDS = 10; // idea rounds per device per day, across all strategies
+  function usage() { var d = new Date().toDateString(), u = {}; try { u = JSON.parse(localStorage.getItem('mta.usage') || '{}'); } catch (e) {} return u.d === d ? u : { d: d, n: 0 }; }
+  function countRound() { var u = usage(); u.n++; try { localStorage.setItem('mta.usage', JSON.stringify(u)); } catch (e) {} }
+  function roundsLeftToday() { return Math.max(0, DAILY_ROUNDS - usage().n); }
   function wishIdeas(round) {
     if (!S.wish.trim()) return [];
     var order = S.humor >= 2 ? ['gag', 'hero', 'day', 'eyes'] : ['eyes', 'day', 'hero', 'gag'], r = (round || 0) * 2;
@@ -588,6 +592,8 @@
     return l;
   }
   function loadIdeas() {
+    if (!roundsLeftToday()) { S.seen = aiKey(); S.ai = { key: aiKey(), batches: [], failed: true }; save(); return render(); }
+    countRound();
     thinkWhile(ideaLines(), function () { return aiIdeas([], false); }, function (res) {
       S.seen = aiKey(); S.page = 0; S.tRounds = 1; S.story = -1; S.idea = '';
       S.ai = res ? { key: aiKey(), batches: [res] } : { key: aiKey(), batches: [], failed: true };
@@ -899,13 +905,13 @@
           '<button class="pick-btn" data-a="pick" data-v="' + esc(it[0]) + '">Select this concept</button></div>';
       }).join('');
       var noun = prem() ? 'ideas' : 'stories', last = S.page + 1 >= MAX_ROUNDS || (!aiReady() && S.page + 1 >= tmplRounds());
-      body = '<div class="step-head"><span class="label">STEP 1 OF 2 · CHOOSE YOUR CONCEPT</span><span class="small">Pick the idea you love. You\'ll choose a script for it next.</span></div>' + body;
+      body = '<div class="step-head"><span class="label">STEP 1 OF 2 · CHOOSE YOUR CONCEPT</span><span class="small">Pick the idea closest to what you want. You can tweak the words in the next step.</span></div>' + body;
       body += '' +
         '<div class="rounds">' + (S.page > 0 ? '<button class="btn ghost" data-a="prevRound">‹ Previous</button>' : '') +
         '<span class="label">ROUND ' + (S.page + 1) + ' OF ' + MAX_ROUNDS + '</span>' +
         (S.page + 1 < roundCount() ? '<button class="btn ghost" data-a="nextRound">Next ›</button>' : '') + '</div>' +
         (UI.exhausted || (last && S.page + 1 >= roundCount())
-          ? '<div class="note"><span aria-hidden="true">✦</span><span>That\'s every round for these inputs. Most producers find their spot by now. Pick a favorite from any round, or adjust your direction for a fresh set.</span></div><button class="btn ghost" data-a="jump" data-v="' + dirStep() + '">Adjust my direction</button>'
+          ? '<div class="note"><span aria-hidden="true">✦</span><span>You\'ve seen our best ideas for your business. Most producers pick one by now. Choose the one closest to what you want. You can tweak the words in the next step.</span></div>'
           : (S.page + 1 >= roundCount() ? '<button class="btn ghost" data-a="more">Show me 3 new ' + noun + '</button>' : ''));
     }
     return '<section class="' + cls() + '">' + top(routeChip()) + stage('pre', 2) +
@@ -1221,7 +1227,8 @@
       case 'more':
         if (UI.thinking) return;
         var lines = ['Going back to your inputs', S.wish.trim() ? 'Taking your idea in a new direction' : 'Keeping your must-haves in', 'Writing 3 new ' + (prem() ? 'ideas' : 'stories')];
-        if (S.page + 1 >= MAX_ROUNDS) { UI.exhausted = true; return render(); }
+        if (S.page + 1 >= MAX_ROUNDS || !roundsLeftToday()) { UI.exhausted = true; return render(); }
+        if (aiReady()) countRound();
         if (aiReady()) {
           return thinkWhile(lines, function () { return aiIdeas(pool().map(function (x) { return x[0]; }), true); }, function (res) {
             var seen = pool().map(function (x) { return x[0].toLowerCase(); });

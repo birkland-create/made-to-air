@@ -34,6 +34,11 @@ $bucket = sys_get_temp_dir() . '/mta_rate_' . md5($ip);
 $now = time();
 $hits = file_exists($bucket) ? array_filter(explode(',', (string)file_get_contents($bucket)), function ($t) use ($now) { return (int)$t > $now - 3600; }) : [];
 if (count($hits) >= 40) fail(429, 'slow_down');
+// and 150 per visitor per day
+$day = sys_get_temp_dir() . '/mta_day_' . md5($ip) . '_' . date('Ymd');
+$n = file_exists($day) ? (int)file_get_contents($day) : 0;
+if ($n >= 150) fail(429, 'daily_limit');
+@file_put_contents($day, (string)($n + 1));
 $hits[] = $now;
 @file_put_contents($bucket, implode(',', $hits));
 
