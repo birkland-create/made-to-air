@@ -230,10 +230,59 @@
   // ---------- matching ----------
   function sensitiveBiz() { return SENSITIVE.test(S.industry + ' ' + S.business); }
   function gentle() { return S.tone === 'Heartfelt' || S.tone === 'Calm'; }
-  function wishIdea() {
-    var w = S.wish.trim(); if (!w) return null;
-    var t = w.split(/\s+/).slice(0, 5).join(' ').replace(/[.,!?;:]+$/, '');
-    return ['Your idea: ' + t + (words(w) > 5 ? '…' : ''), w.replace(/[.!]*$/, '.') + ' Starring ' + biz() + '.', [S.tone], false, +S.world, +S.humor, true];
+  // ---------- developing the guest's own idea ----------
+  // Their idea becomes the seed: we find the star of it (a name, or the thing they mention),
+  // then build two full concepts around it, picked to fit their humor and world settings.
+  function wishHero() {
+    var w = S.wish.trim(); if (!w) return '';
+    var bizWords = S.business.toLowerCase().split(/\W+/);
+    var caps = (w.match(/\b[A-Z][a-z]+(?:\s[A-Z][a-z]+)?/g) || []).filter(function (x, i) {
+      var first = w.indexOf(x) === 0, lower = x.toLowerCase();
+      return !first && bizWords.indexOf(lower.split(' ')[0]) < 0 && ['I', 'We', 'Our', 'The', 'And'].indexOf(x) < 0;
+    });
+    if (caps.length) return caps[0];
+    var m = w.match(/\b(?:our|my|a|an|the)\s+((?:[a-z]+\s){0,2}[a-z]+)/i);
+    if (m) return 'the ' + m[1].replace(/\b(who|that|which|is|are|was|rides|has|does)\b.*$/i, '').trim();
+    return w.split(/\s+/).slice(0, 3).join(' ');
+  }
+  function cap(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+  function problem() {
+    var i = S.insight.trim().replace(/[.!]+$/, '');
+    if (!i) return 'the moment something goes wrong';
+    if (/^not\s+being\s+/i.test(i)) return 'nobody wants to be ' + i.replace(/^not\s+being\s+/i, '');
+    if (/^not\s+/i.test(i)) return 'nobody wants ' + i.replace(/^not\s+/i, '');
+    return i.charAt(0).toLowerCase() + i.slice(1);
+  }
+  var ANGLES = {
+    eyes: function (h) { return [cap(h.replace(/^the /, '')) + '\'s Point of View', 'The whole spot told through ' + h + '\'s eyes. We ride along on real jobs, meet ' + audienceText().toLowerCase() + ' at their worst moment, and watch ' + biz() + ' make it right. ' + cap(h) + ' gets the last look into the camera.']; },
+    day: function (h) { return ['A Day with ' + cap(h.replace(/^the /, '')), 'Sunrise to midnight, we follow ' + h + ' through a full day at ' + biz() + '. Quick cuts of every job, every customer, every small win, ending on your message.']; },
+    gag: function (h) { return [cap(h.replace(/^the /, '')) + ', Every Time', 'A running gag: ' + h + ' keeps popping up in every scene, a little bigger each time, until the end card, where ' + h + ' finally steals the show. People will remember ' + biz() + ' because of it.']; },
+    hero: function (h) { return [cap(h.replace(/^the /, '')) + ' Saves the Day', 'Disaster strikes: ' + problem() + '. Nobody expects ' + h + ' to be the hero. But with ' + biz() + ' behind the scenes, that\'s exactly what happens.']; }
+  };
+  var WISH = {}; // title -> { angle, hero }
+  function wishIdeas() {
+    if (!S.wish.trim()) return [];
+    var h = wishHero(), picks = S.humor >= 2 ? ['gag', 'hero'] : ['eyes', 'day'];
+    return picks.map(function (k) {
+      var c = ANGLES[k](h), pitch = c[1];
+      if (S.world >= 3) pitch = 'In a ' + WORLD[S.world].toLowerCase() + ' world: ' + pitch.charAt(0).toLowerCase() + pitch.slice(1);
+      WISH[c[0]] = { angle: k, hero: h };
+      return [c[0], pitch, [S.tone], false, +S.world, +S.humor, true];
+    });
+  }
+  function wishScripts(c, m) {
+    var h = cap(m.hero), b = biz(), ms = msg() + '.', cta = ctaLine(), p = problem();
+    var story = {
+      eyes: h + ' has seen it all. Every early call. Every worried face. ' + cap(p) + '. And every time, ' + b + ' makes it right. ' + ms + ' ' + cta,
+      day: '6 a.m., ' + m.hero + ' is ready to roll. Noon, another family helped. Midnight, one more call. That\'s a day with ' + b + '. ' + ms + ' ' + cta,
+      gag: 'It started with one job. ' + h + ' was there. Then the next one. And the next. Now ' + m.hero + ' is part of every call at ' + b + '. ' + ms + ' ' + cta,
+      hero: cap(p) + '. Nobody saw ' + m.hero + ' coming. But that\'s how it goes at ' + b + '. ' + ms + ' ' + cta
+    }[m.angle];
+    return [
+      ['Storyteller', story],
+      ['Straight talk', 'Meet ' + m.hero + '. ' + h + ' knows what you care about: ' + p + '. So does everyone at ' + b + '. ' + ms + ' ' + cta],
+      ['Short & punchy', c[0] + '. ' + b + '. ' + ms + ' ' + cta]
+    ];
   }
   function scoreIdea(i) { return (i[2].indexOf(S.tone) > -1 ? 3 : 0) - Math.abs(i[4] - S.world) * 1.5 - Math.abs(i[5] - S.humor) * 1.2; }
   function ideaPool() {
@@ -241,13 +290,13 @@
       .map(function (i) { return { i: i, s: scoreIdea(i) }; })
       .filter(function (x) { return x.s >= -3.5; })
       .sort(function (a, b) { return b.s - a.s; }).map(function (x) { return x.i; });
-    var w = wishIdea(); if (w) list.unshift(w);
+    list = wishIdeas().concat(list);
     return list;
   }
   function storyPool() {
     var set = STORIES[S.goal] || STORIES.other;
     var list = set.filter(function (s) { return !taken(s[0]); }).slice().sort(function (a, b) { return Math.abs(a[2] - S.humor) - Math.abs(b[2] - S.humor); });
-    var w = wishIdea(); if (w) list.unshift([w[0], w[1], S.humor, true]);
+    list = wishIdeas().map(function (w) { return [w[0], w[1], S.humor, true]; }).concat(list);
     return list;
   }
   function pool() { return prem() ? ideaPool() : storyPool(); }
@@ -266,11 +315,13 @@
   function firstSentence(t) { var m = t.match(/^[^.!?]+[.!?]/); return m ? m[0] : t; }
   function scripts(c) {
     if (!c) return [];
+    if (!Object.keys(WISH).length) wishIdeas();
+    if (WISH[c[0]]) return wishScripts(c, WISH[c[0]]);
     var insight = S.insight.trim().replace(/[.!]+$/, '');
     return [
       ['Storyteller', firstSentence(c[1]) + ' That\'s when ' + biz() + ' steps in. ' + msg() + '. ' + ctaLine()],
       ['Straight talk', (insight ? 'You care about ' + insight.charAt(0).toLowerCase() + insight.slice(1) + '.' : 'You just want it handled, fast.') + ' So do we. That\'s why ' + biz() + ' is here. ' + msg() + '. ' + ctaLine()],
-      ['Short & punchy', c[0].replace(/^Your idea: /, '') + '. ' + biz() + '. ' + msg() + '. ' + ctaLine()]
+      ['Short & punchy', c[0] + '. ' + biz() + '. ' + msg() + '. ' + ctaLine()]
     ];
   }
   function scriptText() { if (S.scriptText) return S.scriptText; var s = scripts(concept())[S.script]; return s ? s[1] : ''; }
@@ -305,9 +356,12 @@
     var vo = ['', '', '', '', '', cl];
     if (lines.length >= 5) vo = lines.slice(0, 4).concat([lines.slice(4).join(' '), cl]);
     else [0, 2, 4, 3, 1].slice(0, lines.length).sort().forEach(function (slot, k) { vo[slot] = lines[k]; });
-    var title = c[0].replace(/^Your idea: /, '');
+    var title = c[0];
     var act = prem() ? ['WIDE: the world of "' + title + '" opens.', 'The world reacts. Things get interesting.', biz() + ' steps in.', 'CLOSE-UP: the fix, the product, the moment.', 'PAYOFF: everyone feels ' + feeling() + '.', 'END CARD: logo and call to action.']
       : ['WIDE: the moment it all goes wrong.', 'CLOSE-UP: faces. Worry turns to hope.', biz() + ' arrives.', 'MEDIUM: your team at work.', 'PAYOFF: everyone feels ' + feeling() + '.', 'END CARD: logo and call to action.'];
+    if (!Object.keys(WISH).length) wishIdeas();
+    var wm = WISH[c[0]];
+    if (wm) { act[0] = 'OPEN on ' + wm.hero + '. ' + act[0]; act[3] = cap(wm.hero) + ' right in the middle of the action.'; }
     return act.map(function (a, i) { return { a: a, v: vo[i] }; });
   }
   function boardNotes() {
@@ -325,7 +379,7 @@
     return '<div class="poster' + (small ? ' small' : '') + '" style="background:radial-gradient(120% 90% at 50% 0%,' + p[1] + ' 0%,' + p[0] + ' 70%)">' +
       '<span class="poster-strip ' + (prem() ? 'slate' : 'bars') + '" aria-hidden="true"></span>' +
       '<span class="poster-kicker">A ' + esc(biz().toUpperCase()) + ' PRODUCTION</span>' +
-      '<span class="poster-title">' + esc(c[0].replace(/^Your idea: /, '')) + '</span>' +
+      '<span class="poster-title">' + esc(c[0]) + '</span>' +
       '<span class="poster-tag">' + esc(msg()) + '</span>' +
       '<span class="poster-foot">' + esc(tone().toUpperCase()) + ' · ' + esc(WORLD[S.world].toUpperCase()) + ' · ' + esc(marketName().toUpperCase()) + '</span></div>';
   }
@@ -698,7 +752,7 @@
       else body = list.map(function (it, k) {
         var on = prem() ? S.idea === it[0] : S.story === it[0];
         var tags = prem() && !it[6] ? '<span class="fits">FITS: ' + esc(it[2].join(' · ').toUpperCase()) + ' · ' + esc(WORLD[it[4]].toUpperCase()) + '</span>' : '';
-        return '<button class="story" data-a="pick" data-v="' + esc(it[0]) + '"' + pressed(on) + '>' + ((it[6] || it[3] === true) ? '<span class="badge">FROM YOUR WISH LIST</span>' : (S.page === 0 && k === 0 ? '<span class="badge">TOP MATCH</span>' : '')) +
+        return '<button class="story" data-a="pick" data-v="' + esc(it[0]) + '"' + pressed(on) + '>' + ((it[6] || it[3] === true) ? '<span class="badge">BUILT FROM YOUR IDEA</span>' : (S.page === 0 && k === 0 ? '<span class="badge">TOP MATCH</span>' : '')) +
           '<b>' + esc(it[0]) + '</b><span>' + esc(fill(it[1])) + '</span>' + tags + '</button>' + (on ? scriptPicker() : '');
       }).join('');
       body += UI.exhausted
@@ -886,7 +940,7 @@
     var m = MUSIC.filter(function (x) { return x[0] === S.music; })[0], v = VOICES.filter(function (x) { return x[0] === S.voice; })[0];
     var shots = Object.keys(S.shotsDone).length + S.extras, takes = Object.keys(S.takes).length;
     var items = [
-      ['story', 'Story and script', c[0].replace(/^Your idea: /, '') + ' · ' + st[0] + ' · ' + timeChip(scriptText()).replace(/<[^>]+>/g, ''), 'creative'],
+      ['story', 'Story and script', c[0] + ' · ' + st[0] + ' · ' + timeChip(scriptText()).replace(/<[^>]+>/g, ''), 'creative'],
       ['board', 'Storyboard', '6 frames', 'board'],
       ['footage', 'Footage', shots + ' location shot' + (shots === 1 ? '' : 's') + (takes ? ', ' + takes + ' scene' + (takes > 1 ? 's' : '') + ' of you' : ''), 'locations'],
       ['music', 'Music', m ? m[1] : 'Not picked', 'music'],
@@ -906,7 +960,7 @@
       '<div class="card"><span class="label">HOW REVISIONS WORK</span>' +
         [['First cut', 'In your inbox within 2 business days.'], ['Your ' + rounds(), 'Pin notes on the timeline. Batch them so each round counts. That\'s your total, so make them count.'], ['Small tweaks are free', 'Text, a music swap or logo size don\'t use a round.']]
           .map(function (s, i) { return '<div class="tl"><span class="n">' + (i + 1) + '</span><span><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span></span></div>'; }).join('') + '</div>' +
-      '<div class="exclusive"><span aria-hidden="true">★</span><span>When you generate, "' + esc(c[0].replace(/^Your idea: /, '')) + '" is retired in ' + esc(marketName()) + '. Nobody else there can use it.</span></div>' +
+      '<div class="exclusive"><span aria-hidden="true">★</span><span>When you generate, "' + esc(c[0]) + '" is retired in ' + esc(marketName()) + '. Nobody else there can use it.</span></div>' +
       '<button class="btn big" data-a="generate"' + (allOk ? '' : ' disabled') + '>Generate my spot</button>' +
       (allOk ? '' : '<p class="small" style="text-align:center;margin:-6px 0 0">' + (miss.length ? 'Add the missing pieces and confirm each item to generate.' : 'Confirm each item to generate.') + '</p>') + '</section>';
   };
