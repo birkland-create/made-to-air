@@ -146,7 +146,7 @@ h1 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 38px; 
 .premiere .slate-top { display: block; height: 10px; margin: -24px -20px 0; background: var(--slate); }
 
 :focus-visible { outline: 3px solid #8A5A00; outline-offset: 2px; }
-@media (prefers-reduced-motion: no-preference) { .screen { -webkit-animation: in .2s ease-out; animation: in .2s ease-out; } }
+/* Screen fade-in removed: on some iPhones it could leave the page invisible. */
 @-webkit-keyframes in { from { opacity: 0; -webkit-transform: translateY(6px); } to { opacity: 1; -webkit-transform: none; } }
 @keyframes in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
