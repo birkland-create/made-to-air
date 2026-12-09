@@ -537,3 +537,16 @@ details.alt span { display: block; margin-top: 6px; line-height: 1.45; }
 .save-card { border: 2px solid #F2B33D; margin-top: 10px; }
 .save-card.done { border-color: #9BC6A8; }
 .save-card .btn { align-self: flex-start; }
+
+/* Captured shot check; locked tweak; tweaked note; lines on camera */
+.ph.got { background: #E6F2EA; display: flex; align-items: center; justify-content: center; }
+.loc-tile { position: relative; align-self: flex-start; }
+.ph.got { position: relative; }
+.got-check { position: absolute; left: 50%; top: 50%; -webkit-transform: translate(-50%, -50%); transform: translate(-50%, -50%); width: 44px; height: 44px; border-radius: 50%; background: #2C9A52; color: #fff; font-size: 24px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.pick-btn.locked { opacity: .45; }
+.tweak-note { margin: 0; }
+.tweaked { display: flex; flex-direction: column; gap: 4px; background: #EEF6F0; border: 1px solid #9BC6A8; border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.tweaked .label { color: #2C7A47; }
+.tweaked .link { align-self: flex-start; padding: 0; }
+.loc-body .say { font-size: 17px; font-style: italic; }
+.theme-premiere .tweaked { background: #22301F; color: #E8E1D2; }

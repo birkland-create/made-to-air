@@ -54,7 +54,7 @@ function cleanBlock($v, $max = 2400) { $t = str_replace("\r", '', strip_tags((st
 $FORMAT = "Write each script in simple screenplay format, as plain text with a blank line between elements:\n"
   . "- A scene heading on its own line in capitals, starting with INT. (inside) or EXT. (outside), then the place and time, e.g. EXT. SUNRISE SONG FARM - MORNING. Use 1 to 3 scene headings.\n"
   . "- Action lines: short plain sentences describing what we see.\n"
-  . "- Before every spoken line, the speaker's name in capitals on its own line (e.g. NARRATOR (V.O.), OWNER, CUSTOMER), with the spoken words on the next line.\n"
+  . "- Before every spoken line, the speaker's name in capitals on its own line, with the spoken words on the next line. Add (V.O.) when they're heard over other pictures and (ON CAMERA) when we see them say it, e.g. NARRATOR (V.O.), OWNER (ON CAMERA). Only real people the business can film (the owner, staff, customers) go ON CAMERA, and never inside an AI-made scene.\n"
   . "- No markdown, no asterisks, no bullet points. Word counts count only the spoken words.\n";
 $f = [];
 foreach (['route', 'pkg', 'business', 'industry', 'market', 'audience', 'insight', 'goal', 'message', 'feeling', 'tone', 'world', 'humor', 'wish', 'musts', 'cta'] as $k) $f[$k] = clean($in[$k] ?? '');
@@ -156,7 +156,8 @@ if ($task === 'ideas') {
     . "- s30: 40-50 spoken words; if the note asks to add more (for example a list of perks a manufacturer requires), go up to 55 at most. s15: 18-24 spoken words, never more than 27.\n"
     . "Both must say the business name and end with the call to action exactly as given. Keep the same screenplay layout.\n" . $FORMAT
     . "If the note asks for something you were told never to do (famous characters, invented claims), follow the spirit of the note without breaking those rules.\n"
-    . 'Return: {"s30":"","s15":""}';
+    . "Also write \"changes\": one or two short, plain sentences telling the owner what you changed, e.g. \"Shortened the opening and added your Saturday delivery.\"\n"
+    . 'Return: {"s30":"","s15":"","changes":""}';
   $maxTokens = 6000;
 } else {
   fail(400, 'unknown_task');

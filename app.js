@@ -39,7 +39,7 @@
   var FLOW = ['start', 'strategy', 'direction', 'creative', 'logo', 'board', 'locations', 'camera', 'music', 'voiceover', 'sound', 'versions', 'pay', 'final', 'done'];
   var PHASES = {
     pre:  { name: 'Pre-production', ids: ['strategy', 'direction', 'creative', 'logo', 'board'] },
-    prod: { name: 'Production', ids: ['locations', 'camera'], labels: ['Locations', 'On camera'] },
+    prod: { name: 'Production', ids: ['locations'], labels: ['Shots & lines'] },
     post: { name: 'Post-production', ids: ['music', 'voiceover', 'sound', 'versions'], labels: ['Music', 'Voiceover', 'Versions'] }
   };
   function preLabels() { return prem() ? ['Strategy', 'Direction', 'Big idea', 'Logo', 'Storyboard'] : ['Basics', 'Story & script', 'Logo', 'Storyboard']; }
@@ -47,7 +47,7 @@
   function postLabels() { return prem() ? ['Music', 'Voiceover', 'Versions'] : ['Music & voice', 'Versions']; }
   function sndStep(w) { return prem() ? w : 'sound'; }
   function preIds() { return prem() ? ['strategy', 'direction', 'creative', 'logo', 'board'] : ['strategy', 'creative', 'logo', 'board']; }
-  function flow() { return prem() ? FLOW.filter(function (x) { return x !== 'sound'; }) : FLOW.filter(function (x) { return ['direction', 'music', 'voiceover'].indexOf(x) < 0; }); }
+  function flow() { return prem() ? FLOW.filter(function (x) { return ['sound', 'camera'].indexOf(x) < 0; }) : FLOW.filter(function (x) { return ['direction', 'music', 'voiceover', 'camera'].indexOf(x) < 0; }); }
   function phaseOf(step) { for (var k in PHASES) if (PHASES[k].ids.indexOf(step) > -1) return k; return 'final'; }
 
   var GOALS = [['calls', 'Get more calls'], ['visits', 'Get more visits'], ['offer', 'Promote an offer'], ['trust', 'Build trust'], ['new', 'Announce something new'], ['other', 'Other']];
@@ -278,7 +278,7 @@
     S.step = step; UI.exhausted = false; UI.editScript = false; save(); render(); window.scrollTo(0, 0);
     if (!fromHistory) { try { history.pushState({ step: step }, '', '#' + step); } catch (e) {} }
   }
-  var WRAPS = { board: ['pre', 'locations'], camera: ['prod', 'music'], versions: ['post', 'pay'] };
+  var WRAPS = { board: ['pre', 'locations'], locations: ['prod', 'music'], versions: ['post', 'pay'] };
   function wrapNext(w) { return w[1] === 'music' ? sndStep('music') : w[1]; }
   function next() {
     if (S.step === 'direction' || (S.step === 'strategy' && !prem())) S.dirDone = true;
@@ -701,7 +701,7 @@
   function aiRewrite(note) {
     var c = concept();
     return aiPost({ task: 'rewrite', concept: { title: c[0], logline: c[1] }, script: { s30: scriptText(), s15: scriptText15() }, note: note, inputs: aiInputs() }).then(function (d) {
-      return d && typeof d.s30 === 'string' && typeof d.s15 === 'string' && d.s30.trim() ? [d.s30.trim(), d.s15.trim()] : null;
+      return d && typeof d.s30 === 'string' && typeof d.s15 === 'string' && d.s30.trim() ? [d.s30.trim(), d.s15.trim(), String(d.changes || '').trim().slice(0, 300)] : null;
     }).catch(function () { return null; });
   }
   function doRewrite(note) {
@@ -713,8 +713,9 @@
       if (!res) { render(); return toast('Couldn\'t rewrite right now. Try again in a moment.'); }
       S.rewriteHist = (S.rewriteHist || []).concat([[scriptText(), scriptText15()]]);
       S.scriptText = res[0]; S.scriptText15 = res[1]; S.rewritesUsed = (S.rewritesUsed || 0) + 1; S.rewriteNote = '';
+      S.lastTweak = { note: note, changes: res[2] || 'Rewrote it to follow your note: "' + note + '".' }; UI.tweakOpen = false;
       if (!S.locks.pre) S.board = null;
-      save(); render(); toast('Tweaked: "' + note + '"');
+      save(); render(); toast('Your script has been tweaked.');
     });
   }
   function tweakPanel() {
@@ -1088,7 +1089,10 @@
         (UI.editScript ? '<textarea class="script-edit" rows="12" data-in="scriptText">' + esc(txt) + '</textarea>' : renderScript(txt)) + '<div id="w30">' + wordGuide(spoken(txt), 30) + '</div></div>' +
         '<div class="script-sel"><div class="row"><span class="label">:15 · TV AND SOCIAL</span><span id="t15">' + timeChip(spoken(t15), 15) + '</span></div>' +
         (UI.editScript ? '<textarea class="script-edit" rows="8" data-in="scriptText15">' + esc(t15) + '</textarea><p class="small" style="margin:0">Keep the layout: scene lines start with INT. or EXT., and each speaker\'s name goes in CAPS on its own line above their words.</p><button class="pick-btn" data-a="doneEdit">Done editing</button>' : renderScript(t15)) + '<div id="w15">' + wordGuide(spoken(t15), 15) + '</div></div>' +
-        (UI.editScript ? '' : (UI.tweakOpen || UI.rewriting ? tweakPanel() : '<div class="row" style="justify-content:flex-start;gap:8px"><button class="pick-btn" data-a="editScript">Edit</button><button class="pick-btn" data-a="openTweak">Tweak</button></div>')) +
+        (UI.editScript ? '' : (UI.tweakOpen || UI.rewriting ? tweakPanel() : (S.lastTweak && !UI.tweakOpen ? '<div class="tweaked"><span class="label">TWEAKED ✓</span><span>' + esc(S.lastTweak.changes) + '</span>' + ((S.rewriteHist || []).length ? '<button class="link" data-a="undoRewrite">Undo</button>' : '') + '</div>' : '') +
+          '<div class="row" style="justify-content:flex-start;gap:8px"><button class="pick-btn" data-a="editScript">Edit</button>' +
+          (S.order ? '<button class="pick-btn" data-a="openTweak">Tweak</button>' : '<button class="pick-btn locked" data-a="tweakLocked" aria-disabled="true">Tweak</button>') + '</div>' +
+          (S.order ? '' : '<p class="small tweak-note">AI script tweaks unlock once your order is placed (' + (pkg().rewrites >= 99 ? 'unlimited' : pkg().rewrites) + ' included with ' + esc(pkg().name) + '). Until then, tap <b>Edit</b> to change any word yourself.</p>'))) +
         '<p class="small" style="margin:0">You can keep editing until you create your spot. The scenes are a guide, not a test: if you can\'t film something exactly as written, we\'ll give you easy alternatives.</p></div>' +
         '<button class="back-link" data-a="unselect">‹ Back to scripts</button>';
     } else if (c) {
@@ -1206,6 +1210,14 @@
         '<label class="field">Add a color by hex code<input id="hexIn" placeholder="#1F3B5C" autocomplete="off"></label><p class="small" style="margin:0">Pantone numbers are matched to the closest on-screen color.</p></div>' +
       '</section>' + foot('NEXT IN PRE-PRODUCTION', 'Your storyboard', 'Next');
   };
+  function jingleCard() {
+    var on = S.music === 'jingle';
+    return '<div class="card' + (on ? ' strong' : '') + '"><span class="label">HAVE A JINGLE OR THEME SONG?</span>' +
+      (S.jingleName ? '<span><b>' + (on ? '✓ ' : '') + esc(S.jingleName) + '</b></span><span class="small">' + (on ? 'We\'ll use your jingle as the music.' : 'Uploaded. Tap below to use it as your music.') + '</span>' +
+        (on ? '' : '<button class="pick-btn" data-a="choose" data-f="music" data-v="jingle">Use my jingle</button>')
+        : '<span class="small">Upload it and we\'ll build the music around it. MP3, M4A or WAV, or a video with it in.</span>') +
+      '<label class="link" style="position:relative">' + (S.jingleName ? 'Replace it' : 'Upload my jingle') + '<input type="file" class="hidden-file" accept="audio/*,video/*" data-file="jingle"></label></div>';
+  }
   function logoUrl() { return media.logo || S.logoThumb || ''; }
 
   // The shot plan comes from the script the guest chose: which shots, in what order, filmed or AI-made.
@@ -1242,7 +1254,7 @@
       if (r.by === 'ai') return aiRow(r.title, r.text, r.frame, basic);
       n++;
       var i = r.i, m = media.shots[i], has = !!S.shotsDone[i];
-      var tile = m && m.thumb ? '<img src="' + m.thumb + '" alt="">' : '<div class="ph">' + (has ? (m && m.kind === 'video' ? '▶ CLIP' : 'ADDED ✓') : 'SHOT ' + n) + '</div>';
+      var tile = tileFor(has, m && m.thumb, 'SHOT ' + n);
       return '<div class="loc' + (has ? ' ok' : '') + '"><div class="loc-tile">' + tile + '</div><div class="loc-body"><span class="label">YOU FILM' + (r.size ? ' · ' + esc(r.size) : '') + ' · PHONE SIDEWAYS</span><b>' + esc(r.title) + '</b>' + (r.text ? '<span class="small">' + esc(r.text) + '</span>' : '') +
         (r.how ? '<span class="howto">' + esc(r.how) + '</span>' : '') +
         '<button class="alt-link" data-a="altShot" data-v="' + i + '">Need another option?</button>' +
@@ -1252,28 +1264,47 @@
     }).join('');
     var upsell = basic && S.aiShots && concept() && S.aiShots[concept()[0]] ? aiRow('AI-made moments', 'Two short AI scenes that make your spot stand out.', '', true) : '';
     return '<section class="' + cls() + '">' + top(routeChip()) + phaseBanner(['GREENLIT ✓', 'Story and storyboard approved.']) + stage('prod', 0) +
-      head('Film locations', 'Your shot list, written from your script. You film ' + shotsNeeded() + ' short shots, about 5 seconds each, phone sideways. We clean them up: steadier, sharper and color-matched.') +
+      head('Film your shots', 'Everything to film is on this page, written from your script. You film ' + shotsNeeded() + ' short shots, about 5 seconds each, phone sideways. We clean them up: steadier, sharper and color-matched.') +
       '<div class="note"><span aria-hidden="true">✦</span><span><b>Don\'t have everything exactly as scripted?</b> That\'s normal. These shots are a guide, not a test. Film what you have, use the backup ideas under each shot, and we\'ll make it work.</span></div>' +
       '<div class="shotlist"><span class="label">' + shotsFilmed() + ' OF ' + shotsNeeded() + ' SHOTS FILMED</span>' + upsell + rows + '</div>' +
       '<div class="card"><span class="label">EXTRA FOOTAGE · OPTIONAL</span><label class="drop">' + (S.extras ? S.extras + ' added · add more' : '+ Add more photos or clips') + '<input type="file" accept="image/*,video/*" multiple data-file="extra"></label></div>' +
       (media.warn ? warnBox('', media.warn) : '') +
+      linesSection() +
       '<div class="card strong"><span class="label">RIGHTS & RELEASES · NEEDED BEFORE WE GENERATE</span>' +
         '<label class="check"><input type="checkbox" data-check="releaseChecked"' + (S.releaseChecked ? ' checked' : '') + '><span>I own or have permission to use everything I upload or record: the places, logos, photos and footage. Every person shown has agreed to appear in this ad.</span></label>' +
         '<label class="field sig">Type your full name to sign<input data-in="releaseName" value="' + esc(S.releaseName) + '" autocomplete="name" placeholder="Your full name"></label>' +
         '<p class="small" style="margin:0">' + (S.releaseDate ? 'Signed ' + esc(S.releaseDate) + '. ' : '') + 'Typing your name counts as your signature.</p></div>' +
-      '</section>' + foot('NEXT IN PRODUCTION', 'You on camera', 'Next');
+      '</section>' + foot('NEXT: POST-PRODUCTION', 'Wrap production', 'Wrap production');
   };
+  function linesSection() {
+    var sc = scenes(); if (!scriptHasOnCamera()) return '';
+    var rows = sc.map(function (s, i) {
+      var d = S.takes[i], tm = timing(d, s[4]);
+      return '<div class="loc' + (d ? ' ok' : '') + '"><div class="loc-tile">' + tileFor(!!d, null, 'LINE ' + (i + 1)) + '</div><div class="loc-body"><span class="label">YOU ON CAMERA · ' + esc(s[0].toUpperCase()) + ' · ~' + s[4] + 's</span>' +
+        '<b class="say">"' + esc(s[3]) + '"</b><span class="small">' + esc(s[1]) + '. ' + esc(s[2]) + '</span>' +
+        (d && d !== true ? '<span class="timing ' + tm[0] + '">' + esc(tm[1]) + '</span>' : '') +
+        '<div class="shot-btns"><button class="btn small-btn" data-a="filmLine" data-v="' + i + '">' + (d ? 'Film again' : 'Film it') + '</button><button class="link" data-a="roll" data-v="' + i + '">or use the teleprompter</button></div></div></div>';
+    }).join('');
+    return '<div class="shotlist"><span class="label">YOUR LINES ON CAMERA · OPTIONAL</span>' +
+      '<p class="small" style="margin:0">Your script has you saying ' + (sc.length === 1 ? 'one short line' : sc.length + ' short lines') + ' on camera. Skip any of them and our narrator says it instead.</p>' + rows + '</div>';
+  }
+  function tileFor(done, thumbUrl, label) {
+    if (thumbUrl) return '<img src="' + thumbUrl + '" alt="">' + (done ? '<span class="got-check" aria-label="Captured">✓</span>' : '');
+    return done ? '<div class="ph got"><span class="got-check" aria-label="Captured">✓</span></div>' : '<div class="ph">' + label + '</div>';
+  }
 
   // On-camera scenes are the lines in the chosen script spoken on camera (any speaker except a V.O./narrator).
   // Each scene keeps the action line just before it as its direction. Template scripts with no on-camera lines
   // get one optional sign-off.
   function scenes() {
-    var bl = parseScript(scriptText()), out = [], lastAct = '', cue = '';
+    var bl = parseScript(scriptText()), out = [], lastAct = '', cue = '', aiScene = false;
     bl.forEach(function (b) {
-      if (b.k === 'scene' || b.k === 'action') lastAct = b.k === 'action' ? b.t : lastAct;
+      if (b.k === 'scene') { aiScene = /\(AI\)/i.test(b.t); lastAct = ''; }
+      if (b.k === 'action') lastAct = b.t;
       if (b.k === 'cue') cue = b.t;
-      if (b.k === 'dia' && cue && !/V\.?O\.?|NARRATOR|O\.?S\.?/i.test(cue)) {
-        var who = cue.replace(/\(.*\)/, '').trim(), size = /CLOSE/i.test(lastAct) ? 'Close-up' : /WIDE/i.test(lastAct) ? 'Wide' : 'Medium';
+      var onCam = /ON CAMERA|O\.C\./i.test(cue) || (!aiScene && !/V\.?O\.?|NARRATOR|O\.?S\.?/i.test(cue));
+      if (b.k === 'dia' && cue && onCam) {
+        var who = cue.replace(/\(.*\)/g, '').trim(), size = /CLOSE/i.test(lastAct) ? 'Close-up' : /WIDE/i.test(lastAct) ? 'Wide' : 'Medium';
         out.push([size, who.charAt(0) + who.slice(1).toLowerCase(), (lastAct ? lastAct + ' ' : '') + 'Phone at eye level, propped or held by a helper. Look right at the lens.', b.t]);
       }
     });
@@ -1318,6 +1349,7 @@
     return '<section class="' + cls() + '">' + top(routeChip()) + phaseBanner(['IN THE CAN ✓', 'Footage captured. Welcome to the edit suite.']) + stage('post', 0) +
       head('Score your spot', 'Tap ▶ to hear a sketch of each style, then pick one. We\'ll cut the final track to your story.') +
       '<div class="card"><span class="label">MUSIC</span><div>' + list + '</div><p class="small" style="margin:0">Previews are rough sketches of the style. Your spot gets a fully produced track.</p></div>' +
+      jingleCard() +
       '<div class="card muted"><span class="label">ORIGINAL JINGLE · COMING SOON</span><span class="small">A custom jingle with your name in it.</span></div>' +
       fixNote() + '</section>' + foot('NEXT IN POST-PRODUCTION', 'Voiceover', 'Next');
   };
@@ -1342,6 +1374,7 @@
     return '<section class="' + cls() + '">' + top(routeChip()) + phaseBanner(['IN THE CAN ✓', 'Footage captured. Welcome to the edit suite.']) + stage('post', 0) +
       head('Music & voice', 'We matched these to your story. Tap ▶ to hear them, or just keep ours.') +
       '<div class="card"><span class="label">MUSIC</span><div>' + ml + '</div></div>' +
+      jingleCard() +
       '<div class="card"><span class="label">NARRATOR</span><div>' + vl + '</div>' +
         '<button class="link" style="text-align:left;padding:0" data-a="recordVoice">' + (S.voice === 'own' ? 'Recorded ✓ · Record again' : 'Or read it yourself') + '</button>' +
         (S.voice === 'own' && S.voiceSecs ? '<span class="timing ' + tm[0] + '">' + esc(tm[1]) + '</span>' : '') +
@@ -1407,7 +1440,7 @@
       ['story', 'Story and scripts', c[0] + ' · ' + st[0] + ' · :30 and :15', 'creative'],
       ['board', 'Storyboard', '6 frames', 'board'],
       ['footage', 'Footage', shots + ' location shot' + (shots === 1 ? '' : 's') + (takes ? ', ' + takes + ' scene' + (takes > 1 ? 's' : '') + ' of you' : ''), 'locations'],
-      ['music', 'Music', m ? m[1] : 'Not picked', sndStep('music')],
+      ['music', 'Music', m ? m[1] : (S.music === 'jingle' ? 'Your jingle' : 'Not picked'), sndStep('music')],
       ['voice', 'Voiceover', S.voice === 'own' ? 'Your voice' : (v ? v[1] + ' narrator' : 'Not picked'), sndStep('voiceover')],
       ['versions', 'Versions', pkg().formats.length + ' file' + (pkg().formats.length > 1 ? 's' : ''), 'versions']
     ];
@@ -1482,7 +1515,7 @@
   // ---------- render & events ----------
   var app = document.getElementById('app');
   function render() {
-    if (!screens[S.step] || (flow().indexOf(S.step) < 0 && S.step !== 'faq')) S.step = S.step === 'direction' ? 'strategy' : S.step === 'titles' ? 'versions' : (S.step === 'music' || S.step === 'voiceover') ? 'sound' : S.step === 'sound' ? 'music' : 'start';
+    if (!screens[S.step] || (flow().indexOf(S.step) < 0 && S.step !== 'faq')) S.step = S.step === 'direction' ? 'strategy' : S.step === 'titles' ? 'versions' : (S.step === 'music' || S.step === 'voiceover') ? 'sound' : S.step === 'sound' ? 'music' : S.step === 'camera' ? 'locations' : 'start';
     app.className = 'app phase-' + phaseOf(S.step) + (prem() && ['start', 'faq'].indexOf(S.step) < 0 ? ' theme-premiere' : '');
     app.innerHTML = screens[S.step]();
   }
@@ -1509,6 +1542,7 @@
       case 'sketch': return sketch(false);
       case 'redraw': if (S.redraws < 2) return sketch(true); return;
       case 'filmShot': return filmShot(+v);
+      case 'filmLine': return filmLine(+v);
       case 'tease': UI.switchOpen = false; return openTease();
       case 'saveProgress': return startSave(false);
       case 'writeScripts':
@@ -1523,6 +1557,7 @@
       case 'unselect': S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; UI.tweakOpen = false; save(); render(); return scrollStack();
       case 'selectEdit': resetCapture(v); S.script = +v; S.rewriteHist = []; S.selected = true; S.board = null; UI.tweakOpen = false; UI.editScript = true; S.scriptText = scriptText(); S.scriptText15 = scriptText15(); save(); render(); scrollStack(); return toast('Concept and script selected! Edit away.');
       case 'altShot': return openAlt(+v);
+      case 'tweakLocked': return toast('Script tweaks unlock after checkout. Edit works now.', '!');
       case 'editScript': UI.tweakOpen = false; UI.editScript = true; S.scriptText = scriptText(); S.scriptText15 = scriptText15(); save(); return render();
       case 'doneEdit': UI.editScript = false; S.board = null; save(); return render();
       case 'openTweak': UI.tweakOpen = true; return render();
@@ -1531,7 +1566,7 @@
       case 'quickRewrite': return doRewrite(v === 'simpler words' ? 'use simpler words' : 'make it ' + v);
       case 'undoRewrite':
         var h = (S.rewriteHist || []).pop(); if (!h) return;
-        S.scriptText = h[0]; S.scriptText15 = h[1]; if (!S.locks.pre) S.board = null; save(); render(); return toast('Back to the previous version.');
+        S.lastTweak = null; S.scriptText = h[0]; S.scriptText15 = h[1]; if (!S.locks.pre) S.board = null; save(); render(); return toast('Back to the previous version.');
       case 'prevRound': if (S.page > 0) { S.page--; save(); render(); } return;
       case 'nextRound': if (S.page + 1 < roundCount()) { S.page++; save(); render(); } return;
       case 'more':
@@ -1601,6 +1636,8 @@
       UI.shotErr = UI.shotErr || {};
       if (!res.ok) { UI.shotErr[i] = res.msg; return render(); }
       UI.shotErr[i] = '';
+      if (isVideo(file) && res.d && res.d < 3 && !file._ok) return askShort('This clip is only ' + res.d + ' second' + (res.d === 1 ? '' : 's') + ' long. We need about 5 seconds to work with. Did you get enough?',
+        function () { file._ok = true; keepShotFile(i, file); }, function () { filmShot(+i); });
       var item = { kind: isVideo(file) ? 'video' : 'photo', file: file }; media.shots[i] = item; S.shotsDone[i] = true; S.shotNotes[i] = res.note || '';
       if (item.kind === 'photo') thumb(file, 240, function (u) { item.thumb = u; if (S.step === 'locations') render(); });
       save(); render(); toast('Shot added.');
@@ -1622,6 +1659,34 @@
     el.addEventListener('click', function (e) {
       var t = e.target.closest('[data-t]'); if (!t && e.target !== el) return;
       el.remove(); if (t && t.getAttribute('data-t') === 'guided') guidedShot(i, r, k, fsz);
+    });
+  }
+  function askShort(text, keep, again) {
+    var el = document.createElement('div'); el.className = 'wrap-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    el.innerHTML = '<div class="wrap-card tease-card"><span class="label" style="color:#F2B33D">QUICK CHECK</span><h2>A little short?</h2><p>' + esc(text) + '</p>' +
+      '<button class="btn" data-t="again">Film it again</button><button class="link" data-t="keep">Keep this one</button></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', function (e) { var t = e.target.closest('[data-t]'); if (!t) return; el.remove(); if (t.getAttribute('data-t') === 'keep') keep(); else again(); });
+  }
+  // Lines on camera: show the line, then open the phone's own camera (front-facing, full screen).
+  function filmLine(i) {
+    var s = scenes()[i]; if (!s) return;
+    var el = document.createElement('div'); el.className = 'wrap-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    el.innerHTML = '<div class="wrap-card tease-card shot-sheet"><span class="label" style="color:#F2B33D">LINE ' + (i + 1) + ' · YOU ON CAMERA</span><h2>"' + esc(s[3]) + '"</h2>' +
+      '<ul class="shot-tips"><li>Read it a couple of times. It\'s short.</li><li>Phone sideways, at eye level. A stack of books works.</li><li>Look at the lens, say it, then hold your smile for a second.</li></ul>' +
+      '<label class="btn">Open camera<input type="file" class="hidden-file" accept="video/*" capture="user"></label>' +
+      '<button class="link" data-t="prompter">Use the teleprompter instead (shows your line on screen)</button><button class="link" data-t="close">Not now</button></div>';
+    document.body.appendChild(el);
+    el.addEventListener('change', function (e) { var f = e.target.files && e.target.files[0]; el.remove(); if (f) keepTake(i, f); });
+    el.addEventListener('click', function (e) { var t = e.target.closest('[data-t]'); if (!t && e.target !== el) return; el.remove(); if (t && t.getAttribute('data-t') === 'prompter') roll(i); });
+  }
+  function keepTake(i, file) {
+    var s = scenes()[i];
+    clipCheck(file, function (res) {
+      if (!res.ok) return toast(res.msg, '!');
+      if (res.d && s && res.d < Math.max(2, s[4] * 0.6) && !file._ok) return askShort('This take is ' + res.d + ' second' + (res.d === 1 ? '' : 's') + '. Your line takes about ' + s[4] + '. Did you get all of it?',
+        function () { file._ok = true; keepTake(i, file); }, function () { filmLine(i); });
+      media.takes[i] = file; S.takes[i] = res.d || true; save(); render(); toast('Line captured.');
     });
   }
   function guidedShot(i, r, k, fsz) {
@@ -1690,6 +1755,7 @@
     if (!t.hasAttribute('data-file') || !t.files || !t.files.length) return;
     var kind = t.getAttribute('data-file'), file = t.files[0];
     media.warn = '';
+    if (kind === 'jingle') { media.jingle = file; S.jingleName = (file.name || 'Your jingle').slice(0, 60); S.music = 'jingle'; t.value = ''; save(); render(); return toast('Jingle added. We\'ll use it as your music.'); }
     if (kind === 'logo') { S.logoDone = true; thumb(file, 160, function (url) { media.logo = url; S.logoThumb = url; save(); render(); }); }
     if (kind === 'shot') { var i = t.getAttribute('data-i'); t.value = ''; return keepShotFile(i, file); }
     if (kind === 'extra') {
