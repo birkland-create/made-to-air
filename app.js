@@ -228,7 +228,7 @@
   function wrapNext(w) { return w[1] === 'music' ? sndStep('music') : w[1]; }
   function next() {
     if (S.step === 'direction' || (S.step === 'strategy' && !prem())) S.dirDone = true;
-    if (S.step === 'versions' && !allTicked()) { render(); return toast('Tick each file first, so you know everything you\'re getting.'); }
+    if (gated()) { render(); return toast(gapText(), '!'); }
     var w = WRAPS[S.step], F = flow();
     if (w && !S.order) { showWrap(w[0], wrapNext(w)); return; }
     if (S.order && F.indexOf(S.step) < F.indexOf('pay')) return go('final');
@@ -245,7 +245,7 @@
     var g = [];
     if (!S.business.trim()) g.push('Business name');
     if (!S.industry.trim()) g.push('What you do');
-    if (!S.market.trim()) g.push('Your market');
+    if (!S.market.trim()) g.push(prem() ? 'Your market' : 'Your town');
     if (!S.audience.length) g.push('Who it\'s for');
     if (!S.goal) g.push('The goal');
     if (!S.message.trim()) g.push(prem() ? 'Your message' : 'What makes you different');
@@ -532,8 +532,24 @@
       '<div class="segs" style="grid-template-columns:repeat(' + labels.length + ',minmax(0,1fr))">' + segs + '</div></nav>';
   }
   function head(t, p) { return '<div><h1>' + esc(t) + '</h1>' + (p ? '<p class="lede">' + p + '</p>' : '') + '</div>'; }
+  var GATED = ['strategy', 'direction', 'creative', 'logo', 'locations', 'music', 'voiceover', 'sound', 'versions'];
+  function gated() { return GATED.indexOf(S.step) > -1 && !stepDone(S.step); }
+  function gapText() {
+    switch (S.step) {
+      case 'strategy': var g = strategyGaps(); if (!S.ctaDetail.trim()) g.push('where they should go'); return 'Still needed: ' + g.join(', ') + '.';
+      case 'direction': return 'Pick a tone first.';
+      case 'creative': return S.story !== -1 || S.idea ? 'Choose a script to finish this step.' : 'Choose a ' + (prem() ? 'concept' : 'story') + ', then a script.';
+      case 'logo': return 'Upload your logo first.';
+      case 'locations': var n = Object.keys(S.shotsDone).length; return n < 4 ? 'Film or upload all four shots (' + n + ' of 4 so far).' : 'Sign the release to finish this step.';
+      case 'music': return 'Pick your music first.';
+      case 'voiceover': case 'sound': return 'Pick your music and voice first.';
+      case 'versions': return 'Tick each file first, so you know everything you\'re getting.';
+    }
+    return '';
+  }
   function foot(small, big, label, action) {
-    return '<div class="foot"><div><small>' + esc(small) + '</small><strong>' + esc(big) + '</strong></div><button class="btn" data-a="' + (action || 'next') + '">' + esc(label) + '</button></div>';
+    var wait = (!action || action === 'next') && gated();
+    return '<div class="foot"><div><small>' + esc(small) + '</small><strong>' + esc(big) + '</strong></div><button class="btn' + (wait ? ' wait' : '') + '" data-a="' + (action || 'next') + '"' + (wait ? ' aria-disabled="true"' : '') + '>' + esc(label) + '</button></div>';
   }
   function opts(f, list, multi) {
     var out = '<div class="opts">' + list.map(function (o) {
@@ -563,9 +579,11 @@
     return '<div class="thinking" role="status"><span class="spark" aria-hidden="true"></span><div>' +
       t.lines.slice(0, t.i + 1).map(function (l, i) { return '<div class="' + (i < t.i ? 'done' : 'now') + '">' + (i < t.i ? '✓ ' : '') + esc(l) + '</div>'; }).join('') + '</div></div>';
   }
+  function goalLabel() { var g = GOALS.filter(function (x) { return x[0] === S.goal; })[0]; return g ? (g[0] === 'other' ? (S.goalOther.trim() || 'Other') : g[1]) : 'Your goal'; }
   function recap() {
     return '<div class="recap"><span class="spark still" aria-hidden="true"></span><div class="recap-body"><span class="label">BUILT FROM YOUR INPUTS</span>' +
-      '<span>' + esc(tone()) + ' · ' + esc(WORLD[S.world]) + ' · ' + esc(HUMOR[S.humor]) + ' · ' + esc(audienceText()) + '</span></div>' +
+      '<span>' + (prem() ? esc(tone()) + ' · ' + esc(WORLD[S.world]) + ' · ' + esc(HUMOR[S.humor]) + ' · ' + esc(audienceText())
+        : esc(goalLabel()) + ' · ' + esc(audienceText()) + (S.message.trim() ? ' · "' + esc(S.message.trim()) + '"' : '')) + '</span></div>' +
       '<button class="link" data-a="jump" data-v="' + dirStep() + '">Edit</button></div>';
   }
   function exclusive() {
@@ -578,12 +596,12 @@
   function aiInputs() {
     return { route: S.route, business: S.business, industry: S.industry, market: S.market, audience: audienceText(), insight: prem() ? S.insight : '',
       goal: (GOALS.filter(function (g) { return g[0] === S.goal; })[0] || ['', S.goalOther])[1] === 'Other' ? S.goalOther : (GOALS.filter(function (g) { return g[0] === S.goal; })[0] || ['', ''])[1],
-      message: S.message, feeling: val('feeling'), tone: prem() ? tone() : 'Mix it up: make one story heartfelt, one light and funny, one bold', world: WORLD[S.world], worldLevel: +S.world, humor: HUMOR[S.humor], humorLevel: +S.humor,
+      pkg: S.pkg, message: S.message, feeling: val('feeling'), tone: prem() ? tone() : 'Mix it up: make one story heartfelt, one light and funny, one bold', world: WORLD[S.world], worldLevel: +S.world, humor: HUMOR[S.humor], humorLevel: +S.humor,
       wish: prem() ? S.wish : '', musts: prem() ? mustText() : '', cta: ctaLine(), sensitive: sensitiveBiz() };
   }
   function aiPost(body) {
     if (!CFG.aiEndpoint) return Promise.reject(new Error('off'));
-    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null, t = setTimeout(function () { if (ctrl) ctrl.abort(); }, 100000);
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null, t = setTimeout(function () { if (ctrl) ctrl.abort(); }, 135000);
     return fetch(CFG.aiEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined })
       .then(function (r) { clearTimeout(t); if (!r.ok) throw new Error('http ' + r.status); return r.json(); });
   }
@@ -597,14 +615,23 @@
       return out.length ? out : null;
     }).catch(function () { return null; });
   }
-  function aiScriptsFor(c) {
-    return aiPost({ task: 'scripts', concept: { title: c[0], logline: c[1] }, inputs: aiInputs() }).then(function (d) {
-      var out = (d && d.scripts || []).filter(function (x) { return x && typeof x.s30 === 'string' && typeof x.s15 === 'string'; })
-        .map(function (x) { return [String(x.style || 'Script').slice(0, 30), x.s30.trim(), x.s15.trim()]; });
-      var fr = (d && d.frames || []).filter(function (x) { return typeof x === 'string' && x.trim(); }).map(function (x) { return x.trim().slice(0, 240); });
+  // Three scripts are written at the same time, one per style, so it's quicker and one hiccup doesn't lose them all.
+  // Each call gets one automatic retry.
+  var STYLES = ['Storyteller', 'Straight talk', 'Short & punchy'];
+  function aiOneScript(c, style, frames, tries) {
+    return aiPost({ task: 'scripts', style: style, frames: !!frames, concept: { title: c[0], logline: c[1] }, inputs: aiInputs() }).then(function (d) {
+      var x = d && d.script;
+      if (!x || typeof x.s30 !== 'string' || typeof x.s15 !== 'string' || !x.s30.trim()) throw new Error('bad');
+      var fr = (d.frames || []).filter(function (f) { return typeof f === 'string' && f.trim(); }).map(function (f) { return f.trim().slice(0, 240); });
       if (fr.length === 6) { S.aiFrames = S.aiFrames || {}; S.aiFrames[c[0]] = fr; }
-      return out.length ? out.slice(0, 3) : null;
-    }).catch(function () { return null; });
+      return [style, x.s30.trim(), x.s15.trim()];
+    }).catch(function () { return tries > 0 ? aiOneScript(c, style, frames, tries - 1) : null; });
+  }
+  function aiScriptsFor(c) {
+    return Promise.all(STYLES.map(function (st, i) { return aiOneScript(c, st, i === 0, 1); })).then(function (all) {
+      var out = all.filter(Boolean);
+      return out.length ? out : null;
+    });
   }
   function rewritesLeft() { var r = pkg().rewrites; return r >= 99 ? Infinity : Math.max(0, r - (S.rewritesUsed || 0)); }
   function rewriteLabel() { var l = rewritesLeft(); return l === Infinity ? 'Unlimited rewrites with ' + pkg().name : l + ' rewrite' + (l === 1 ? '' : 's') + ' left with ' + pkg().name; }
@@ -686,10 +713,10 @@
     }, 550);
   }
   function scrollStack() { var el = document.querySelector('.stack'); if (el) { var y = el.getBoundingClientRect().top + window.pageYOffset - 12; window.scrollTo(0, Math.max(0, y)); } }
-  function toast(t) {
+  function toast(t, icon) {
     var el = document.getElementById('toast');
     if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
-    el.innerHTML = '<span aria-hidden="true">✓</span>' + esc(t); el.className = 'show';
+    el.innerHTML = '<span aria-hidden="true">' + (icon || '✓') + '</span>' + esc(t); el.className = 'show';
     clearTimeout(toast.t); toast.t = setTimeout(function () { el.className = ''; }, 3000);
   }
 
@@ -1004,10 +1031,10 @@
   };
   function scriptPicker() {
     var c = concept();
-    if (c && UI.scriptsLoading === c[0]) return '<div class="scripts"><div class="thinking" style="min-height:0;border:none;padding:6px 0"><span class="spark" aria-hidden="true"></span><div><div class="now">Writing your scripts</div></div></div></div>';
+    if (c && UI.scriptsLoading === c[0]) return '<div class="scripts"><div class="thinking" style="min-height:0;border:none;padding:6px 0"><span class="spark" aria-hidden="true"></span><div><div class="now">Writing your scripts</div><div class="small">Three scripts, written for you. This takes about 30 seconds.</div></div></div></div>';
     var list = scripts(c);
     if (!list.length) {
-      if (UI.scriptsError === c[0]) return '<div class="note"><span aria-hidden="true">!</span><span>We couldn\'t write the voiceovers just now.</span><button class="btn ghost small-btn" style="margin-left:auto" data-a="retryScripts">Try again</button></div>';
+      if (UI.scriptsError === c[0]) return '<div class="note"><span aria-hidden="true">!</span><span>Our writer hit a snag. Your answers are all saved, so just try again.</span><button class="btn ghost small-btn" style="margin-left:auto" data-a="retryScripts">Try again</button></div>';
       return '<div class="scripts"><div class="thinking" style="min-height:0;border:none;padding:6px 0"><span class="spark" aria-hidden="true"></span><div><div class="now">Writing your voiceovers</div></div></div></div>';
     }
     return '<div class="stack">' + list.map(function (s, i) {

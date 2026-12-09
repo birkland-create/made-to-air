@@ -497,3 +497,7 @@ body.noscroll { overflow: hidden; }
 .tease-card { text-align: left; display: flex; flex-direction: column; gap: 10px; }
 .tease-card h2 { margin: 0; font-size: 26px; }
 .tease-card p { margin: 0; }
+
+/* Next waits until the step is filled in */
+.btn.wait { background: #E9E2D2; color: #8C8576; }
+.theme-premiere .btn.wait { background: #3A362E; color: #8C8576; }

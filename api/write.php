@@ -12,6 +12,7 @@
  * The prompts are built here on the server, so this can't be used as a general-purpose
  * chatbot by anyone who finds the address.
  */
+@set_time_limit(150);
 header('Content-Type: application/json');
 header('Cache-Control: no-store');
 
@@ -56,9 +57,15 @@ $FORMAT = "Write each script in simple screenplay format, as plain text with a b
   . "- Before every spoken line, the speaker's name in capitals on its own line (e.g. NARRATOR (V.O.), OWNER, CUSTOMER), with the spoken words on the next line.\n"
   . "- No markdown, no asterisks, no bullet points. Word counts count only the spoken words.\n";
 $f = [];
-foreach (['route', 'business', 'industry', 'market', 'audience', 'insight', 'goal', 'message', 'feeling', 'tone', 'world', 'humor', 'wish', 'musts', 'cta'] as $k) $f[$k] = clean($in[$k] ?? '');
+foreach (['route', 'pkg', 'business', 'industry', 'market', 'audience', 'insight', 'goal', 'message', 'feeling', 'tone', 'world', 'humor', 'wish', 'musts', 'cta'] as $k) $f[$k] = clean($in[$k] ?? '');
 $sensitive = !empty($in['sensitive']);
 $premiere = $f['route'] === 'premiere';
+$basic = !$premiere && $f['pkg'] === 'screentest';
+$PRIME_SHAPE = "This is PRIME TIME: the classic local commercial, made easy. The owner, their team and real customers carry it, filmed on a phone. Every spot follows this shape: "
+  . ($basic ? "open on the business itself, " : "a 5-second AI-made OPENER with one striking, simple visual hook, ")
+  . "then about 20 seconds of real footage in this order: an establishing shot of the business, the team at work, a close-up of the product or the work, and a happy customer or payoff, with the owner saying one or two short lines to camera, "
+  . ($basic ? "then the logo and call to action." : "then a 5-second AI-made CLOSER that calls back the opener, then the logo and call to action.")
+  . " Keep it grounded in the real world.";
 $exclude = array_slice(array_map(function ($x) { return clean($x, 80); }, is_array($body['exclude'] ?? null) ? $body['exclude'] : []), 0, 60);
 
 $brief = "BUSINESS: {$f['business']} ({$f['industry']}), market: {$f['market']}\n"
@@ -82,7 +89,7 @@ if ($task === 'ideas') {
   $more = !empty($body['more']);
   $world = $premiere
     ? "This is PREMIERE: the owner's big idea. Match the WORLD setting closely (Real world = grounded and cinematic; Total fantasy = anything goes, rendered with AI)."
-    : "This is PRIME TIME: proven, real-world story formulas that work for local businesses. Keep every idea grounded in the real world.";
+    : $PRIME_SHAPE . " The 3 stories must each have a different tone: one heartfelt, one light and funny, one bold. Put that one tone in fits.";
   $wishRule = $f['wish']
     ? "The first 2 ideas must be developed FROM THE OWNER'S OWN IDEA, each taking it in a different creative direction (set fromWish true). The 3rd is your own best idea (fromWish false)."
       . ($more ? " This is a new round: all 3 must be genuinely new, including fresh takes on the owner's idea that differ from earlier rounds." : '')
@@ -90,23 +97,34 @@ if ($task === 'ideas') {
   $mustRule = $f['musts'] ? "Every idea must naturally feature: {$f['musts']}." : '';
   $avoid = $exclude ? "Do not reuse or closely resemble these titles: " . implode('; ', $exclude) . "." : '';
   $user = $brief . "\n$world\n$wishRule\n$mustRule\n$avoid\n"
-    . "Write 3 commercial concepts. Each needs a short, memorable title (2-5 words) and a logline of 2-3 vivid sentences describing what we see and why it works for this audience.\n"
+    . ($premiere
+      ? "Write 3 commercial concepts. Each needs a short, memorable title (2-5 words) and a logline of 2-3 vivid sentences describing what we see and why it works for this audience.\n"
+      : "Write 3 stories. Each needs a short, memorable title (2-5 words) and a logline of 1-2 plain sentences, under 35 words, saying what happens" . ($basic ? "" : ", including the opener's hook") . ". No quoted dialogue in the logline.\n")
     . 'Return: {"ideas":[{"title":"","logline":"","fits":["Heartfelt|Funny|Inspiring|Bold|Calm"],"world":0-4,"humor":0-4,"fromWish":true|false}]}';
   $maxTokens = 6000;
 } elseif ($task === 'scripts') {
   $c = is_array($body['concept'] ?? null) ? $body['concept'] : [];
   $title = clean($c['title'] ?? '', 80); $log = clean($c['logline'] ?? '', 600);
   if (!$title) fail(400, 'no_concept');
+  $STYLES = ['Storyteller' => 'narrative, builds to a payoff', 'Straight talk' => 'direct, warm, confident', 'Short & punchy' => 'rhythmic, quick cuts'];
+  $style = clean($body['style'] ?? '', 30);
+  if (!isset($STYLES[$style])) $style = 'Storyteller';
+  $wantFrames = !empty($body['frames']);
   $user = $brief . "\nCONCEPT: \"$title\" — $log\n\n"
-    . "Write 3 voiceover scripts for this SAME concept. All three tell this exact concept: the same scenes, characters and moments described in the logline. Only the voiceover style changes, never the idea. Each one should clearly reference the concept's key scene so a first-time viewer can tell it's the same ad. Styles: \"Storyteller\" (narrative, builds to a payoff), \"Straight talk\" (direct, warm, confident), and \"Short & punchy\" (rhythmic, quick cuts).\n"
-    . "Each style needs TWO lengths:\n"
+    . "Write ONE script for this concept in the \"$style\" style ({$STYLES[$style]}). Tell this exact concept: the same scenes, characters and moments described in the logline.\n"
+    . ($premiere ? '' : $PRIME_SHAPE . " Use those scenes in that order. Mark the AI-made scenes by ending their scene heading with (AI). The OWNER speaks one or two short lines on camera; a NARRATOR (V.O.) carries the rest.\n")
+    . "It needs TWO lengths:\n"
     . "- s30: a full :30 broadcast script, 62-72 spoken words. It must feel like a complete story with a beginning, middle and payoff, not a list of facts.\n"
     . "- s15: a :15 cut for TV and social, 28-34 spoken words, keeping the same hook and payoff.\n"
     . "Both must say the business name, land the key message, and end with the call to action exactly as given.\n" . $FORMAT
     . ($f['musts'] ? "Feature: {$f['musts']}.\n" : '')
-    . "Also write \"frames\": the 6 storyboard shots for this concept (the same shots work for all three voiceovers). Each is one short line of what we SEE, starting with a shot size (WIDE, MEDIUM or CLOSE-UP). Frame 3 shows the business arriving or stepping in. Frame 6 is the end card with the logo and call to action.\n"
-    . 'Return: {"frames":["","","","","",""],"scripts":[{"style":"Storyteller","s30":"","s15":""},{"style":"Straight talk","s30":"","s15":""},{"style":"Short & punchy","s30":"","s15":""}]}';
-  $maxTokens = 8000;
+    . ($wantFrames
+      ? "Also write \"frames\": the 6 storyboard shots for this concept. Each is one short line of what we SEE, starting with a shot size (WIDE, MEDIUM or CLOSE-UP). "
+        . ($premiere ? "Frame 3 shows the business arriving or stepping in. Frame 6 is the end card with the logo and call to action.\n"
+          : "Frame 1 is the " . ($basic ? "opening shot of the business" : "AI opener") . ", frame 2 the establishing shot of the business, frame 3 the team at work, frame 4 the close-up detail, frame 5 the happy customer or payoff, frame 6 " . ($basic ? "the logo and call to action" : "the AI closer calling back the opener, ending on the logo and call to action") . ".\n")
+        . 'Return: {"frames":["","","","","",""],"script":{"style":"' . $style . '","s30":"","s15":""}}'
+      : 'Return: {"script":{"style":"' . $style . '","s30":"","s15":""}}');
+  $maxTokens = 3000;
 } elseif ($task === 'rewrite') {
   $c = is_array($body['concept'] ?? null) ? $body['concept'] : [];
   $sc = is_array($body['script'] ?? null) ? $body['script'] : [];
@@ -136,7 +154,7 @@ $ch = curl_init('https://api.anthropic.com/v1/messages');
 curl_setopt_array($ch, [
   CURLOPT_POST => true,
   CURLOPT_RETURNTRANSFER => true,
-  CURLOPT_TIMEOUT => 90,
+  CURLOPT_TIMEOUT => 120,
   CURLOPT_HTTPHEADER => ['content-type: application/json', 'x-api-key: ' . $key, 'anthropic-version: 2023-06-01'],
   CURLOPT_POSTFIELDS => $payload,
 ]);
