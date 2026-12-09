@@ -27,11 +27,11 @@
   var WPS = 2.5; // spoken words per second for timing estimates
 
   var PACKAGES = {
-    screentest: { name: 'Screen Test', price: 99, installment: null, rounds: 1, length: 30,
+    screentest: { name: 'Screen Test', price: 99, installment: null, rounds: 1, rewrites: 1, length: 30,
       formats: ['Vertical :30 for TikTok, Reels and Shorts'] },
-    onair: { name: 'On-Air', price: 795, installment: 198.75, rounds: 2, length: 30,
+    onair: { name: 'On-Air', price: 795, installment: 198.75, rounds: 2, rewrites: 3, length: 30,
       formats: ['TV :30', 'TV :15', 'Vertical for TikTok, Reels and Shorts', 'Square for Facebook and Instagram', 'Widescreen for YouTube', 'Spanish version', 'Audio-only for radio and streaming'] },
-    directors: { name: "Director's Cut", price: 1495, installment: 373.75, rounds: 3, length: 30,
+    directors: { name: "Director's Cut", price: 1495, installment: 373.75, rounds: 3, rewrites: 99, length: 30,
       formats: ['TV :30', 'TV :15', 'Vertical for TikTok, Reels and Shorts', 'Square for Facebook and Instagram', 'Widescreen for YouTube', 'Spanish version', 'Audio-only for radio and streaming'] }
   };
   var ROUTES = { prime: 'Prime Time', premiere: 'Premiere' };
@@ -116,7 +116,7 @@
       audience: [], audienceOther: '', insight: '', goal: '', goalOther: '',
       message: '', feeling: 'Relieved', feelingOther: '', action: 'Call us', actionOther: '', ctaDetail: '',
       tone: '', toneOther: '', world: 0, humor: 1, wish: '', musts: [], mustsOther: '', dirDone: false,
-      page: 0, story: -1, idea: '', script: 0, scriptText: '', scriptText15: '', seen: '', selected: false, ai: null, aiScripts: {},
+      page: 0, story: -1, idea: '', script: 0, scriptText: '', scriptText15: '', seen: '', selected: false, ai: null, aiScripts: {}, rewritesUsed: 0, rewriteHist: [], rewriteNote: '',
       locks: {}, board: null,
       colors: ['#1F3B5C', '#E07A2E', '#F4EFE6'], logoDone: false,
       shotsDone: {}, takes: {}, extras: 0,
@@ -128,7 +128,7 @@
   }
   var S = load();
   var media = { logo: null, shots: {}, extras: [], takes: {}, voice: null, warn: '' }; // this visit only
-  var UI = { thinking: null, exhausted: false, switchOpen: false, editScript: false, scriptsLoading: null };
+  var UI = { thinking: null, exhausted: false, switchOpen: false, editScript: false, scriptsLoading: null, rewriting: '' };
 
   function load() {
     try { var raw = localStorage.getItem(KEY); if (raw) return Object.assign(blank(), JSON.parse(raw)); } catch (e) {}
@@ -545,6 +545,43 @@
       return out.length ? out.slice(0, 3) : null;
     }).catch(function () { return null; });
   }
+  function rewritesLeft() { var r = pkg().rewrites; return r >= 99 ? Infinity : Math.max(0, r - (S.rewritesUsed || 0)); }
+  function rewriteLabel() { var l = rewritesLeft(); return l === Infinity ? 'Unlimited rewrites with ' + pkg().name : l + ' rewrite' + (l === 1 ? '' : 's') + ' left with ' + pkg().name; }
+  function aiRewrite(note) {
+    var c = concept();
+    return aiPost({ task: 'rewrite', concept: { title: c[0], logline: c[1] }, script: { s30: scriptText(), s15: scriptText15() }, note: note, inputs: aiInputs() }).then(function (d) {
+      return d && typeof d.s30 === 'string' && typeof d.s15 === 'string' && d.s30.trim() ? [d.s30.trim(), d.s15.trim()] : null;
+    }).catch(function () { return null; });
+  }
+  function doRewrite(note) {
+    note = (note || '').trim();
+    if (!note || UI.rewriting || !rewritesLeft()) return;
+    UI.rewriting = note; render();
+    aiRewrite(note).then(function (res) {
+      UI.rewriting = '';
+      if (!res) { render(); return toast('Couldn\'t rewrite right now. Try again in a moment.'); }
+      S.rewriteHist = (S.rewriteHist || []).concat([[scriptText(), scriptText15()]]);
+      S.scriptText = res[0]; S.scriptText15 = res[1]; S.rewritesUsed = (S.rewritesUsed || 0) + 1; S.rewriteNote = '';
+      if (!S.locks.pre) S.board = null;
+      save(); render(); toast('Rewritten: "' + note + '"');
+    });
+  }
+  function rewriteCard() {
+    var left = rewritesLeft();
+    if (UI.rewriting) return '<div class="card rewrite"><div class="thinking" style="min-height:0;border:none;padding:4px 0"><span class="spark" aria-hidden="true"></span><div><div class="now">Rewriting: "' + esc(UI.rewriting) + '"</div></div></div></div>';
+    var head2 = '<div class="row"><span class="label">TWEAK THIS SCRIPT</span><span class="label">' + esc(rewriteLabel().toUpperCase()) + '</span></div>';
+    var undo = (S.rewriteHist || []).length ? '<button class="link" data-a="undoRewrite">Undo last rewrite</button>' : '';
+    if (!left) {
+      return '<div class="card rewrite">' + head2 + '<p class="small" style="margin:0">You\'ve used your rewrites. You can still edit the words yourself.' +
+        (S.pkg === 'screentest' ? ' On-Air includes 3 rewrites.' : (S.pkg === 'onair' ? ' Director\'s Cut includes unlimited rewrites.' : '')) + '</p>' + undo + '</div>';
+    }
+    var quick = ['Funnier', 'Warmer', 'More urgent', 'Shorter', 'Simpler words'];
+    return '<div class="card rewrite">' + head2 +
+      '<label class="field">What should we change?<input type="text" data-in="rewriteNote" value="' + esc(S.rewriteNote || '') + '" placeholder="Mention we\'re open 24/7" maxlength="240"></label>' +
+      '<div class="opts">' + quick.map(function (q) { return '<button class="opt" data-a="quickRewrite" data-v="' + esc(q.toLowerCase()) + '">' + esc(q) + '</button>'; }).join('') + '</div>' +
+      '<div class="row" style="align-items:center">' + undo + '<button class="btn" style="margin-left:auto" data-a="rewrite">Rewrite</button></div>' +
+      '<p class="small" style="margin:0">Same concept, new words. Rewrites happen before your spot is made, so they never use a revision round.</p></div>';
+  }
   function ideaLines() {
     var l = ['Reading your strategy for ' + biz(), 'Studying what ' + audienceText().toLowerCase() + ' care about', 'Setting the world: ' + WORLD[S.world].toLowerCase() + ', ' + HUMOR[S.humor].toLowerCase()];
     if (S.wish.trim() || S.musts.length) l.push('Building around your idea' + (mustText() ? ' and ' + mustText().toLowerCase() : ''));
@@ -844,6 +881,7 @@
         (UI.editScript ? '<textarea class="script-edit" rows="7" data-in="scriptText">' + esc(txt) + '</textarea>' : '<p>' + esc(txt) + '</p>') + '</div>' +
         '<div class="script-sel"><div class="row"><span class="label">:15 · TV AND SOCIAL</span><span id="t15">' + timeChip(t15, 15) + '</span></div>' +
         (UI.editScript ? '<textarea class="script-edit" rows="4" data-in="scriptText15">' + esc(t15) + '</textarea><button class="btn" data-a="doneEdit">Done editing</button>' : '<p>' + esc(t15) + '</p><button class="btn ghost small-btn" data-a="editScript">Edit scripts</button>') + '</div></div>' +
+        (UI.editScript ? '' : rewriteCard()) +
         '<button class="link" style="align-self:flex-start" data-a="unselect">Choose a different ' + (prem() ? 'idea' : 'story') + '</button>';
     } else {
       var list = pageItems();
@@ -1029,7 +1067,7 @@
     if (S.order) return screens.final();
     var p = pkg(), inst = p.installment, amt = S.payPlan === 'split' && inst ? money(inst) + ' today' : money(p.price);
     return '<section class="' + cls() + '">' + top('SECURE CHECKOUT') + poster(true) +
-      '<div class="card"><div class="row"><span><b>' + esc(ROUTES[S.route]) + ' · ' + esc(p.name) + '</b><br><span class="small">' + p.formats.length + ' file' + (p.formats.length > 1 ? 's' : '') + ' · ' + rounds() + ' · exclusive in ' + esc(marketName()) + '</span></span><b class="price" style="font-size:30px">' + money(p.price) + '</b></div>' +
+      '<div class="card"><div class="row"><span><b>' + esc(ROUTES[S.route]) + ' · ' + esc(p.name) + '</b><br><span class="small">' + p.formats.length + ' file' + (p.formats.length > 1 ? 's' : '') + ' · ' + rounds() + ' · ' + (p.rewrites >= 99 ? 'unlimited' : p.rewrites) + ' script rewrite' + (p.rewrites === 1 ? '' : 's') + ' · exclusive in ' + esc(marketName()) + '</span></span><b class="price" style="font-size:30px">' + money(p.price) + '</b></div>' +
         (inst ? '<div class="two">' + '<button class="pay" data-a="set" data-f="payPlan" data-v="full"' + pressed(S.payPlan === 'full') + '><b>Pay in full</b>' + money(p.price) + '</button>' +
           '<button class="pay" data-a="set" data-f="payPlan" data-v="split"' + pressed(S.payPlan === 'split') + '><b>4 payments</b>' + money(inst) + ' each</button></div>' : '') + '</div>' +
       '<div class="card"><span class="label">CARD DETAILS</span>' +
@@ -1091,6 +1129,7 @@
     ['Can I switch paths?', 'Yes, before you pay. Switching resets your idea, script and storyboard.'],
     ['Can I pay over time?', 'On-Air and Director\'s Cut can be split into 4 payments at checkout.'],
     ['How do revisions work?', 'Screen Test includes 1 revision round, On-Air 2 and Director\'s Cut 3. Small tweaks like text, a music swap or logo size don\'t use a round. Batch your notes to make each round count.'],
+    ['Can I change the script?', 'Yes. Edit the words yourself anytime, or ask for a rewrite with a quick note like "make it funnier." Screen Test includes 1 rewrite, On-Air 3, and Director\'s Cut unlimited. Rewrites never use a revision round.'],
     ['What if I\'m missing something when I pay?', 'No problem. After checkout we show you what\'s missing, and your spot generates once it\'s all in.'],
     ['What files do I get?', 'On-Air and Director\'s Cut include 7 versions: TV :30 and :15, vertical, square, widescreen, Spanish and audio-only. Screen Test includes one vertical spot.'],
     ['Can I use famous characters, songs or celebrities?', 'No. Everything is original. We\'ll make something that gives the same feeling without borrowing anyone else\'s work.'],
@@ -1150,9 +1189,14 @@
       case 'pick': if (prem()) S.idea = v; else S.story = v; S.script = 0; S.scriptText = ''; S.scriptText15 = ''; S.board = null; save(); render(); return loadScripts(concept());
       case 'script': S.script = +v; S.scriptText = ''; S.scriptText15 = ''; S.board = null; save(); return render();
       case 'select': S.selected = true; S.board = null; save(); render(); window.scrollTo(0, 0); return toast('Selected. A producer\'s first big call.');
-      case 'unselect': S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.board = null; S.locks.pre = false; save(); return render();
+      case 'unselect': S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; save(); return render();
       case 'editScript': UI.editScript = true; S.scriptText = scriptText(); S.scriptText15 = scriptText15(); save(); return render();
       case 'doneEdit': UI.editScript = false; S.board = null; save(); return render();
+      case 'rewrite': return doRewrite(S.rewriteNote);
+      case 'quickRewrite': return doRewrite('make it ' + v);
+      case 'undoRewrite':
+        var h = (S.rewriteHist || []).pop(); if (!h) return;
+        S.scriptText = h[0]; S.scriptText15 = h[1]; if (!S.locks.pre) S.board = null; save(); render(); return toast('Back to the previous version.');
       case 'prevRound': if (S.page > 0) { S.page--; save(); render(); } return;
       case 'nextRound': if (S.page + 1 < roundCount()) { S.page++; save(); render(); } return;
       case 'more':
@@ -1184,7 +1228,8 @@
         return;
     }
   });
-  app.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('play-btn')) { e.preventDefault(); e.target.click(); } });
+  app.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target.getAttribute && e.target.getAttribute('data-in') === 'rewriteNote') { e.preventDefault(); return doRewrite(S.rewriteNote); } if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('play-btn')) { e.preventDefault(); e.target.click(); } });
 
   function roll(i) {
     var s = scenes()[i];

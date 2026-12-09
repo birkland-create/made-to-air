@@ -94,6 +94,20 @@ if ($task === 'ideas') {
     . ($f['musts'] ? "Feature: {$f['musts']}.\n" : '')
     . 'Return: {"scripts":[{"style":"Storyteller","s30":"","s15":""},{"style":"Straight talk","s30":"","s15":""},{"style":"Short & punchy","s30":"","s15":""}]}';
   $maxTokens = 2000;
+} elseif ($task === 'rewrite') {
+  $c = is_array($body['concept'] ?? null) ? $body['concept'] : [];
+  $sc = is_array($body['script'] ?? null) ? $body['script'] : [];
+  $title = clean($c['title'] ?? '', 80); $log = clean($c['logline'] ?? '', 600);
+  $s30 = clean($sc['s30'] ?? '', 1200); $s15 = clean($sc['s15'] ?? '', 600); $note = clean($body['note'] ?? '', 240);
+  if (!$s30 || !$note) fail(400, 'nothing_to_rewrite');
+  $user = $brief . "\nCONCEPT: \"$title\" — $log\n\nCURRENT :30 SCRIPT:\n$s30\n\nCURRENT :15 SCRIPT:\n$s15\n\n"
+    . "THE OWNER'S NOTE: \"$note\"\n\n"
+    . "Rewrite both scripts to follow the owner's note. Keep the same concept. Keep what already works; change what the note asks for.\n"
+    . "- s30: 62-72 spoken words (fewer only if the note asks for shorter). s15: 28-34 spoken words.\n"
+    . "Both must say the business name and end with the call to action exactly as given. Only spoken words, no labels or stage directions. "
+    . "If the note asks for something you were told never to do (famous characters, invented claims), follow the spirit of the note without breaking those rules.\n"
+    . 'Return: {"s30":"","s15":""}';
+  $maxTokens = 1200;
 } else {
   fail(400, 'unknown_task');
 }

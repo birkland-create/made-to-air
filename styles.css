@@ -418,3 +418,6 @@ body.noscroll { overflow: hidden; }
 .rounds { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rounds .btn.ghost { min-height: 40px; font-size: 13px; padding: 0 12px; }
 .theme-premiere .rounds .label { color: #BDB4A3; }
+
+.card.rewrite { background: #FFF6DF; border-color: #F2D27A; }
+.card.rewrite .opt { min-height: 36px; font-size: 13px; padding: 0 10px; }
