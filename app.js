@@ -36,15 +36,18 @@
   };
   var ROUTES = { prime: 'Prime Time', premiere: 'Premiere' };
 
-  var FLOW = ['start', 'strategy', 'direction', 'creative', 'board', 'logo', 'locations', 'camera', 'music', 'voiceover', 'versions', 'pay', 'final', 'done'];
+  var FLOW = ['start', 'strategy', 'direction', 'creative', 'board', 'logo', 'locations', 'camera', 'music', 'voiceover', 'sound', 'versions', 'pay', 'final', 'done'];
   var PHASES = {
     pre:  { name: 'Pre-production', ids: ['strategy', 'direction', 'creative', 'board'] },
     prod: { name: 'Production', ids: ['logo', 'locations', 'camera'], labels: ['Logo & colors', 'Locations', 'On camera'] },
-    post: { name: 'Post-production', ids: ['music', 'voiceover', 'versions'], labels: ['Music', 'Voiceover', 'Versions'] }
+    post: { name: 'Post-production', ids: ['music', 'voiceover', 'sound', 'versions'], labels: ['Music', 'Voiceover', 'Versions'] }
   };
-  function preLabels() { return prem() ? ['Strategy', 'Direction', 'Big idea', 'Storyboard'] : ['Strategy', 'Story & script', 'Storyboard']; }
+  function preLabels() { return prem() ? ['Strategy', 'Direction', 'Big idea', 'Storyboard'] : ['Basics', 'Story & script', 'Storyboard']; }
+  function postIds() { return prem() ? ['music', 'voiceover', 'versions'] : ['sound', 'versions']; }
+  function postLabels() { return prem() ? ['Music', 'Voiceover', 'Versions'] : ['Music & voice', 'Versions']; }
+  function sndStep(w) { return prem() ? w : 'sound'; }
   function preIds() { return prem() ? ['strategy', 'direction', 'creative', 'board'] : ['strategy', 'creative', 'board']; }
-  function flow() { return prem() ? FLOW : FLOW.filter(function (x) { return x !== 'direction'; }); }
+  function flow() { return prem() ? FLOW.filter(function (x) { return x !== 'sound'; }) : FLOW.filter(function (x) { return ['direction', 'music', 'voiceover'].indexOf(x) < 0; }); }
   function phaseOf(step) { for (var k in PHASES) if (PHASES[k].ids.indexOf(step) > -1) return k; return 'final'; }
 
   var GOALS = [['calls', 'Get more calls'], ['visits', 'Get more visits'], ['offer', 'Promote an offer'], ['trust', 'Build trust'], ['new', 'Announce something new'], ['other', 'Other']];
@@ -144,7 +147,7 @@
   function fill(t) { return t.replace(/\{biz\}/g, biz()); }
   function val(f) { return S[f] === 'Other' || S[f] === 'other' ? (S[f + 'Other'].trim() || 'Other') : S[f]; }
   function tone() { return val('tone') || 'Any'; }
-  function feeling() { return (val('feeling') || '').toLowerCase(); }
+  function feeling() { return (val('feeling') || (prem() ? '' : 'good')).toLowerCase(); }
   function audienceText() { return S.audience.map(function (a) { return a === 'Other' ? (S.audienceOther.trim() || 'Other') : a; }).join(' & ') || 'everyone nearby'; }
   function marketKey(m) { return String(m || '').toLowerCase().split(',')[0].replace(/[^a-z0-9]/g, ''); }
   function marketName() { return S.market.trim().split(',')[0] || 'your market'; }
@@ -165,7 +168,7 @@
     if (a === 'Book online') return 'Book online at ' + (d || 'our website') + '.';
     return (S.actionOther.trim() || 'Get in touch') + (d ? ': ' + d : '') + '.';
   }
-  function strategyKey() { return [S.goal, S.goalOther, S.tone, S.toneOther, S.world, S.humor, S.wish, S.audience.join(), S.feeling, S.industry, S.business, S.market, S.message].join('|'); }
+  function strategyKey() { return [S.goal, S.goalOther, prem() ? S.tone : '', S.toneOther, S.world, prem() ? S.humor : '', S.wish, S.audience.join(), S.feeling, S.industry, S.business, S.market, S.message].join('|'); }
 
   var MAX_BYTES = 250 * 1024 * 1024;
   function thumb(file, size, done) {
@@ -222,11 +225,12 @@
     if (!fromHistory) { try { history.pushState({ step: step }, '', '#' + step); } catch (e) {} }
   }
   var WRAPS = { board: ['pre', 'logo'], camera: ['prod', 'music'], versions: ['post', 'pay'] };
+  function wrapNext(w) { return w[1] === 'music' ? sndStep('music') : w[1]; }
   function next() {
     if (S.step === 'direction' || (S.step === 'strategy' && !prem())) S.dirDone = true;
     if (S.step === 'versions' && !allTicked()) { render(); return toast('Tick each file first, so you know everything you\'re getting.'); }
     var w = WRAPS[S.step], F = flow();
-    if (w && !S.order) { showWrap(w[0], w[1]); return; }
+    if (w && !S.order) { showWrap(w[0], wrapNext(w)); return; }
     if (S.order && F.indexOf(S.step) < F.indexOf('pay')) return go('final');
     go(F[Math.min(idx() + 1, F.length - 1)]);
   }
@@ -244,10 +248,10 @@
     if (!S.market.trim()) g.push('Your market');
     if (!S.audience.length) g.push('Who it\'s for');
     if (!S.goal) g.push('The goal');
-    if (!S.message.trim()) g.push('Your message');
+    if (!S.message.trim()) g.push(prem() ? 'Your message' : 'What makes you different');
     return g;
   }
-  function directionGaps() { var g = []; if (!S.tone) g.push('Tone'); if (prem() && !S.dirDone) g.push('Your direction'); return g; }
+  function directionGaps() { var g = []; if (prem() && !S.tone) g.push('Tone'); if (prem() && !S.dirDone) g.push('Your direction'); return g; }
   function dirStep() { return prem() ? 'direction' : 'strategy'; }
 
   // ---------- matching ----------
@@ -344,7 +348,7 @@
   }
   function storyPool() {
     var set = STORIES[S.goal] || STORIES.other;
-    var list = set.filter(function (s) { return !taken(s[0]); }).slice().sort(function (a, b) { return Math.abs(a[2] - S.humor) - Math.abs(b[2] - S.humor); });
+    var list = set.filter(function (s) { return !taken(s[0]); }).slice();
     return list;
   }
   function aiKey() { return S.route + '|' + strategyKey() + '|' + mustText(); }
@@ -483,8 +487,8 @@
     if (!S.logoDone) m.push(['logo', 'Upload your logo']);
     if (shots < 4) m.push(['locations', 'Location shots (' + shots + ' of 4)']);
     if (!(S.releaseChecked && S.releaseName.trim().length > 2)) m.push(['locations', 'Sign the release']);
-    if (!S.music) m.push(['music', 'Pick your music']);
-    if (!S.voice) m.push(['voiceover', 'Choose your voiceover']);
+    if (!S.music) m.push([sndStep('music'), 'Pick your music']);
+    if (!S.voice) m.push([sndStep('voiceover'), 'Choose your voiceover']);
     if (!allTicked()) m.push(['versions', 'Tick each of your files']);
     return m;
   }
@@ -511,13 +515,15 @@
       case 'camera': return Object.keys(S.takes).length >= 4 || !!S.locks.prod;
       case 'music': return !!S.music;
       case 'voiceover': return !!S.voice;
+      case 'sound': return !!(S.music && S.voice);
       case 'versions': return allTicked() || !!S.locks.post;
     }
     return false;
   }
   function stage(phase, cur) {
-    var P = PHASES[phase], labels = phase === 'pre' ? preLabels() : P.labels, word = prem() ? 'SCENE' : 'STEP';
+    var P = PHASES[phase], labels = phase === 'pre' ? preLabels() : phase === 'post' ? postLabels() : P.labels, word = prem() ? 'SCENE' : 'STEP';
     if (phase === 'pre') { P = { name: P.name, ids: preIds() }; cur = Math.max(0, preIds().indexOf(S.step)); }
+    if (phase === 'post') { P = { name: P.name, ids: postIds() }; cur = Math.max(0, postIds().indexOf(S.step)); }
     var segs = labels.map(function (s, i) {
       var ok = stepDone(P.ids[i]), c = i === cur ? 'now' : (ok ? 'done' : '');
       return '<button class="seg ' + c + '" data-a="jump" data-v="' + P.ids[i] + '"' + (i === cur ? ' aria-current="step"' : '') + '><i></i><span>' + esc(s) + (ok && i !== cur ? ' ✓' : '') + '</span></button>';
@@ -570,10 +576,10 @@
   // ---------- AI writer (Claude, through api/write.php) ----------
   function takenTitles() { var m = marketKey(S.market); return claims().filter(function (c) { return c.m === m; }).map(function (c) { return c.c; }); }
   function aiInputs() {
-    return { route: S.route, business: S.business, industry: S.industry, market: S.market, audience: audienceText(), insight: S.insight,
+    return { route: S.route, business: S.business, industry: S.industry, market: S.market, audience: audienceText(), insight: prem() ? S.insight : '',
       goal: (GOALS.filter(function (g) { return g[0] === S.goal; })[0] || ['', S.goalOther])[1] === 'Other' ? S.goalOther : (GOALS.filter(function (g) { return g[0] === S.goal; })[0] || ['', ''])[1],
-      message: S.message, feeling: val('feeling'), tone: tone(), world: WORLD[S.world], worldLevel: +S.world, humor: HUMOR[S.humor], humorLevel: +S.humor,
-      wish: S.wish, musts: mustText(), cta: ctaLine(), sensitive: sensitiveBiz() };
+      message: S.message, feeling: val('feeling'), tone: prem() ? tone() : 'Mix it up: make one story heartfelt, one light and funny, one bold', world: WORLD[S.world], worldLevel: +S.world, humor: HUMOR[S.humor], humorLevel: +S.humor,
+      wish: prem() ? S.wish : '', musts: prem() ? mustText() : '', cta: ctaLine(), sensitive: sensitiveBiz() };
   }
   function aiPost(body) {
     if (!CFG.aiEndpoint) return Promise.reject(new Error('off'));
@@ -586,7 +592,7 @@
     return aiPost({ task: 'ideas', more: !!more, exclude: exclude.concat(takenTitles()).slice(0, 60), inputs: aiInputs() }).then(function (d) {
       var out = (d && d.ideas || []).filter(function (i) { return i && typeof i.title === 'string' && typeof i.logline === 'string' && i.title.trim(); }).map(function (i) {
         var t = i.title.trim().slice(0, 70), l = i.logline.trim().slice(0, 500), fits = (i.fits || []).filter(function (x) { return TONES.indexOf(x) > -1; }), w = !!i.fromWish && !!S.wish.trim();
-        return prem() ? [t, l, fits.length ? fits : [tone()], false, clampN(i.world), clampN(i.humor), w] : [t, l, clampN(i.humor), w];
+        return prem() ? [t, l, fits.length ? fits : [tone()], false, clampN(i.world), clampN(i.humor), w] : [t, l, clampN(i.humor), false, fits];
       });
       return out.length ? out : null;
     }).catch(function () { return null; });
@@ -891,7 +897,29 @@
       (S.business ? '<button class="back" style="align-self:center" data-a="reset">Start over</button>' : '') + '</section>';
   };
 
+  function premTeaser() {
+    var rows = [['The customer insight', 'We dig into what your customers really think, then build the idea around it.'], ['Your own idea', 'Bring a moment or a line you love, and we\'ll build the spot around it.'], ['Any world you want', 'Real world to total fantasy: dinosaurs, claymation, outer space.']];
+    return '<div class="card prem-tease"><span class="label">PREMIERE FEATURES</span>' + rows.map(function (r) {
+      return '<button class="tease-row" data-a="tease"><span class="lock" aria-hidden="true">PREMIERE</span><span><b>' + esc(r[0]) + '</b><span class="small">' + esc(r[1]) + '</span></span></button>';
+    }).join('') + '</div>';
+  }
+  screens.basics = function () {
+    var cf = CTA_FIELD[S.action] || CTA_FIELD.Other;
+    return '<section class="' + cls() + '">' + top(routeChip()) + stage('pre', 0) +
+      head('The basics', 'A few quick answers and we\'ll write stories for you.') +
+      '<div class="card"><span class="label">YOUR BUSINESS</span>' + field('Business name', 'business', 'Hollow Creek Heating & Air') + field('What do you do?', 'industry', 'Heating and air repair') +
+        field('Your town', 'market', 'Columbia, TN') + '<p class="small" style="margin:0">Your story will be yours alone in this market.</p></div>' +
+      '<div class="card"><span class="label">THE GOAL</span>' + opts('goal', GOALS) + '</div>' +
+      '<div class="card"><span class="label">WHO IS IT FOR?</span>' + opts('audience', AUDIENCES, true) + '</div>' +
+      '<div class="card"><span class="label">WHAT MAKES YOU DIFFERENT?</span>' + field('One line. This goes in your script.', 'message', 'We show up fast, day or night, with upfront pricing.', 2) + '</div>' +
+      '<div class="card"><span class="label">WHERE SHOULD THEY GO?</span>' + opts('action', ACTIONS) +
+        '<label class="field">' + esc(cf[0]) + '<input type="text" data-in="ctaDetail" value="' + esc(S.ctaDetail) + '" placeholder="' + esc(cf[1]) + '" inputmode="' + cf[2] + '" autocomplete="off"></label>' +
+        '<p class="small" style="margin:0">This goes on screen exactly as you type it.</p>' + warnBox('ctaWarn', ctaWarning()) + '</div>' +
+      premTeaser() +
+      '</section>' + foot('NEXT: OUR STORIES FOR YOU', 'Three stories built for you', 'Show me');
+  };
   screens.strategy = function () {
+    if (!prem()) return screens.basics();
     var cf = CTA_FIELD[S.action] || CTA_FIELD.Other;
     return '<section class="' + cls() + '">' + top(routeChip()) + stage('pre', 0) +
       head('Your strategy', 'Insights first, ideas second. Everything here shapes the ideas we recommend.') +
@@ -1147,6 +1175,32 @@
       fixNote() + '</section>' + foot('NEXT IN POST-PRODUCTION', 'Voiceover', 'Next');
   };
 
+  screens.sound = function () {
+    if (prem()) return screens.music();
+    var rec = MUSIC.filter(function (m) { return m[3].indexOf(S.tone) > -1; }), pickM = rec.concat(MUSIC.filter(function (m) { return rec.indexOf(m) < 0; })).slice(0, 3);
+    var vRec = { Heartfelt: 'warm', Funny: 'bright', Bold: 'deep', Inspiring: 'warm', Calm: 'warm' }[S.tone] || 'warm';
+    if (!S.music) S.music = pickM[0][0];
+    if (!S.voice) S.voice = vRec;
+    var ml = pickM.map(function (m, i) {
+      return '<div class="voice"' + pressed(S.music === m[0]) + '>' + playBtn('playMusic', m[0], m[1]) +
+        '<button class="pick" data-a="choose" data-f="music" data-v="' + m[0] + '"><b style="font-size:15px">' + esc(m[1]) + '</b>' + (i === 0 ? ' <span class="badge mini-badge">MATCHED</span>' : '') + '<br><span class="small">' + esc(m[2]) + '</span></button>' +
+        (S.music === m[0] ? '<span class="label" style="color:#8A5A00">SELECTED</span>' : '') + '</div>';
+    }).join('');
+    var vl = VOICES.slice(0, 3).map(function (v) {
+      return '<div class="voice"' + pressed(S.voice === v[0]) + '>' + playBtn('playVoice', v[0], v[1]) +
+        '<button class="pick" data-a="choose" data-f="voice" data-v="' + v[0] + '"><b style="font-size:15px">' + esc(v[1]) + '</b>' + (v[0] === vRec ? ' <span class="badge mini-badge">MATCHED</span>' : '') + '<br><span class="small">' + esc(v[2]) + '</span></button>' +
+        (S.voice === v[0] ? '<span class="label" style="color:#8A5A00">SELECTED</span>' : '') + '</div>';
+    }).join('');
+    var txt = spoken(scriptText()), est = secs(txt), tm = timing(S.voiceSecs, est);
+    return '<section class="' + cls() + '">' + top(routeChip()) + phaseBanner(['IN THE CAN ✓', 'Footage captured. Welcome to the edit suite.']) + stage('post', 0) +
+      head('Music & voice', 'We matched these to your story. Tap ▶ to hear them, or just keep ours.') +
+      '<div class="card"><span class="label">MUSIC</span><div>' + ml + '</div></div>' +
+      '<div class="card"><span class="label">NARRATOR</span><div>' + vl + '</div>' +
+        '<button class="link" style="text-align:left;padding:0" data-a="recordVoice">' + (S.voice === 'own' ? 'Recorded ✓ · Record again' : 'Or read it yourself') + '</button>' +
+        (S.voice === 'own' && S.voiceSecs ? '<span class="timing ' + tm[0] + '">' + esc(tm[1]) + '</span>' : '') +
+        '<p class="small" style="margin:0">Previews are rough. Your spot gets a fully produced track and a professional voice.</p></div>' +
+      fixNote() + '</section>' + foot('NEXT IN POST-PRODUCTION', 'Versions', 'Next');
+  };
   screens.voiceover = function () {
     var txt = spoken(scriptText()) || (S.board || []).map(function (f) { return f.v; }).join(' '), est = secs(txt);
     var list = VOICES.map(function (v) {
@@ -1206,8 +1260,8 @@
       ['story', 'Story and scripts', c[0] + ' · ' + st[0] + ' · :30 and :15', 'creative'],
       ['board', 'Storyboard', '6 frames', 'board'],
       ['footage', 'Footage', shots + ' location shot' + (shots === 1 ? '' : 's') + (takes ? ', ' + takes + ' scene' + (takes > 1 ? 's' : '') + ' of you' : ''), 'locations'],
-      ['music', 'Music', m ? m[1] : 'Not picked', 'music'],
-      ['voice', 'Voiceover', S.voice === 'own' ? 'Your voice' : (v ? v[1] + ' narrator' : 'Not picked'), 'voiceover'],
+      ['music', 'Music', m ? m[1] : 'Not picked', sndStep('music')],
+      ['voice', 'Voiceover', S.voice === 'own' ? 'Your voice' : (v ? v[1] + ' narrator' : 'Not picked'), sndStep('voiceover')],
       ['versions', 'Versions', pkg().formats.length + ' file' + (pkg().formats.length > 1 ? 's' : ''), 'versions']
     ];
     var allOk = !miss.length && items.every(function (i) { return S.confirm[i[0]]; });
@@ -1281,7 +1335,7 @@
   // ---------- render & events ----------
   var app = document.getElementById('app');
   function render() {
-    if (!screens[S.step] || (flow().indexOf(S.step) < 0 && S.step !== 'faq')) S.step = S.step === 'direction' ? 'strategy' : S.step === 'titles' ? 'versions' : 'start';
+    if (!screens[S.step] || (flow().indexOf(S.step) < 0 && S.step !== 'faq')) S.step = S.step === 'direction' ? 'strategy' : S.step === 'titles' ? 'versions' : (S.step === 'music' || S.step === 'voiceover') ? 'sound' : S.step === 'sound' ? 'music' : 'start';
     app.className = 'app phase-' + phaseOf(S.step) + (prem() && ['start', 'faq'].indexOf(S.step) < 0 ? ' theme-premiere' : '');
     app.innerHTML = screens[S.step]();
   }
@@ -1303,11 +1357,12 @@
         if (['goal', 'tone', 'feeling'].indexOf(f) > -1 && !S.selected) { S.story = -1; S.idea = ''; S.board = null; }
         save(); return render();
       case 'toggle': var arr = S[f], at = arr.indexOf(v); if (at > -1) arr.splice(at, 1); else arr.push(v); save(); return render();
-      case 'pick': if (prem()) S.idea = v; else S.story = v; S.script = 0; S.scriptText = ''; S.scriptText15 = ''; S.selected = false; S.board = null; save(); render(); return scrollStack();
+      case 'pick': if (prem()) S.idea = v; else { S.story = v; var pc = pool().filter(function (x) { return x[0] === v; })[0]; if (pc) S.tone = (pc[4] && pc[4][0]) || (pc[2] >= 3 ? 'Funny' : pc[2] >= 1 ? 'Inspiring' : 'Heartfelt'); } S.script = 0; S.scriptText = ''; S.scriptText15 = ''; S.selected = false; S.board = null; save(); render(); return scrollStack();
       case 'unpick': S.story = -1; S.idea = ''; S.selected = false; S.scriptText = ''; S.scriptText15 = ''; S.rewriteHist = []; S.board = null; S.locks.pre = false; UI.tweakOpen = false; save(); render(); return scrollStack();
       case 'sketch': return sketch(false);
       case 'redraw': if (S.redraws < 2) return sketch(true); return;
       case 'filmShot': return filmShot(+v);
+      case 'tease': UI.switchOpen = false; return openTease();
       case 'writeScripts':
         var wc = concept(); if (!wc) return;
         S.scriptsAsked = wc[0]; save();
@@ -1366,6 +1421,19 @@
     var s = scenes()[i];
     openRecorder({ kind: 'video', title: 'SCENE ' + (i + 1) + ' · ' + s[0].toUpperCase(), direction: s[2], line: s[3], est: s[4], tip: 'Check behind you: tidy and well lit. Your sign or shop is perfect.', max: s[4] * 2 + 4,
       onKeep: function (blob, d) { media.takes[i] = blob; S.takes[i] = d || true; save(); render(); if (Object.keys(S.takes).length === 4) toast('All four scenes in the can.'); } });
+  }
+  function openTease() {
+    var el = document.createElement('div'); el.className = 'wrap-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
+    el.innerHTML = '<div class="wrap-card tease-card"><span class="label" style="color:#F2B33D">PREMIERE</span><h2>That\'s a Premiere feature.</h2>' +
+      '<p>Premiere starts with what your customers really think and turns it into a big, original idea, in any world you can imagine. ' + money(PACKAGES.directors.price) + ' or 4 × ' + money(PACKAGES.directors.installment) + '.</p>' +
+      '<p class="small">Switch and we keep everything you\'ve entered.</p>' +
+      '<button class="btn" data-t="go">Switch to Premiere</button><button class="link" data-t="stay">Stay with Prime Time</button></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-t]'); if (!t && e.target !== el) return;
+      el.remove();
+      if (t && t.getAttribute('data-t') === 'go') { resetCreative(); S.route = 'premiere'; S.pkg = 'directors'; save(); go('strategy'); }
+    });
   }
   function filmShot(i) {
     var s = locationShots()[i];
