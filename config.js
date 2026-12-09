@@ -11,5 +11,11 @@ window.MTA_CONFIG = {
     onair_installments: "",
     directors: "",
     directors_installments: ""
-  }
+  },
+
+  // Demo only: concepts already claimed in a market. The live version reads these from the shared database.
+  claimed: [
+    { concept: 'Every Driveway', market: 'Columbia, TN' },
+    { concept: 'Movie Trailer', market: 'Columbia, TN' }
+  ]
 };

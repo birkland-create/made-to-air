@@ -38,3 +38,9 @@ No build step. These files are the whole site.
 - Run both routes start to finish.
 - On a phone: record a shot, add photos, sign the release, hit Create.
 - Refresh mid-way and check that choices are still there.
+
+## Concept exclusivity (live version)
+
+Every concept is exclusive in its market. When a guest generates a spot, the concept title is recorded against their market and never offered there again, in any industry.
+
+In this version, claims are kept in the guest's own browser plus a demo list in `config.js` (`claimed`). Before launch, they move to a shared database table (for example Supabase: `concept`, `market`, `order_id`, `claimed_at`). The app reads that table before showing ideas and writes to it when a spot is generated, so exclusivity holds across every customer.
