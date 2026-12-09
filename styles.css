@@ -433,3 +433,8 @@ body.noscroll { overflow: hidden; }
 
 .pick-btn { align-self: flex-start; margin-top: 4px; min-height: 40px; padding: 0 14px; border-radius: 8px; background: transparent; border: 1px solid #B8AE98; color: #1B1A16; font-size: 14px; font-weight: 500; }
 .pick-btn:hover, .pick-btn:active { background: #F4EFE4; border-color: #1B1A16; }
+
+.tweak { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding: 12px; border-radius: 10px; background: #F8F4EA; border: 1px solid var(--line); }
+.tweak .link { font-size: 13px; }
+.back-link { align-self: flex-start; background: none; border: none; padding: 8px 0; min-height: 40px; font-size: 14px; color: var(--muted); }
+.theme-premiere .back-link { color: #BDB4A3; }
