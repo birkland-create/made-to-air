@@ -41,15 +41,15 @@
   var SOCSET = [['vert', 'Vertical for Reels, TikTok and Shorts'], ['square', 'Square for Facebook and Instagram']];
   var FORMATS = TVSET.concat(SOCSET);
 
-  var FLOW = ['start', 'strategy', 'direction', 'creative', 'logo', 'board', 'locations', 'camera', 'music', 'voiceover', 'sound', 'versions', 'pay', 'final', 'done'];
+  var FLOW = ['start', 'strategy', 'direction', 'creative', 'logo', 'board', 'locations', 'camera', 'music', 'voiceover', 'sound', 'versions', 'roughcut', 'pay', 'final', 'done'];
   var PHASES = {
     pre:  { name: 'Pre-production', ids: ['strategy', 'direction', 'creative', 'logo', 'board'] },
     prod: { name: 'Production', ids: ['locations'], labels: ['Shots & lines'] },
     post: { name: 'Post-production', ids: ['music', 'voiceover', 'sound', 'versions'], labels: ['Music', 'Voiceover', 'Versions'] }
   };
   function preLabels() { return prem() ? ['Strategy', 'Direction', 'Big idea', 'Logo', 'Storyboard'] : ['Basics', 'Story & script', 'Logo', 'Storyboard']; }
-  function postIds() { return prem() ? ['music', 'voiceover', 'versions'] : ['sound', 'versions']; }
-  function postLabels() { return prem() ? ['Music', 'Voiceover', 'Versions'] : ['Music & voice', 'Versions']; }
+  function postIds() { return prem() ? ['music', 'voiceover', 'versions', 'roughcut'] : ['sound', 'versions', 'roughcut']; }
+  function postLabels() { return prem() ? ['Music', 'Voiceover', 'Versions', 'Rough cut'] : ['Music & voice', 'Versions', 'Rough cut']; }
   function sndStep(w) { return prem() ? w : 'sound'; }
   function preIds() { return prem() ? ['strategy', 'direction', 'creative', 'logo', 'board'] : ['strategy', 'creative', 'logo', 'board']; }
   function flow() { return prem() ? FLOW.filter(function (x) { return ['sound', 'camera'].indexOf(x) < 0; }) : FLOW.filter(function (x) { return ['direction', 'music', 'voiceover', 'camera'].indexOf(x) < 0; }); }
@@ -313,12 +313,13 @@
 
   // ---------- navigation ----------
   function go(step, fromHistory) {
+    rcStop();
     if (step === 'faq' && S.step !== 'faq') S.prevStep = S.step;
     if (step === 'direction') S.dirDone = S.dirDone; // visiting is fine; dirDone set when they press Next there
     S.step = step; UI.exhausted = false; UI.editScript = false; save(); render(); window.scrollTo(0, 0);
     if (!fromHistory) { try { history.pushState({ step: step }, '', '#' + step); } catch (e) {} }
   }
-  var WRAPS = { board: ['pre', 'locations'], locations: ['prod', 'music'], versions: ['post', 'pay'] };
+  var WRAPS = { board: ['pre', 'locations'], locations: ['prod', 'music'], roughcut: ['post', 'pay'] };
   function wrapNext(w) { return w[1] === 'music' ? sndStep('music') : w[1]; }
   function next() {
     if (S.step === 'direction' || (S.step === 'strategy' && !prem())) S.dirDone = true;
@@ -619,6 +620,7 @@
       case 'voiceover': return !!S.voice;
       case 'sound': return !!(S.music && S.voice);
       case 'versions': return allTicked() || !!S.locks.post;
+      case 'roughcut': return !!S.rcApproved || !!S.locks.post;
     }
     return false;
   }
@@ -634,7 +636,7 @@
       '<div class="segs" style="grid-template-columns:repeat(' + labels.length + ',minmax(0,1fr))">' + segs + '</div></nav>';
   }
   function head(t, p) { return '<div><h1>' + esc(t) + '</h1>' + (p ? '<p class="lede">' + p + '</p>' : '') + '</div>'; }
-  var GATED = ['strategy', 'direction', 'creative', 'logo', 'locations', 'music', 'voiceover', 'sound', 'versions'];
+  var GATED = ['strategy', 'direction', 'creative', 'logo', 'locations', 'music', 'voiceover', 'sound', 'versions', 'roughcut'];
   function gated() { return GATED.indexOf(S.step) > -1 && !stepDone(S.step); }
   function gapText() {
     switch (S.step) {
@@ -646,6 +648,7 @@
       case 'music': return 'Pick your music first.';
       case 'voiceover': case 'sound': return 'Pick your music and voice first.';
       case 'versions': return 'Pick at least one version.';
+      case 'roughcut': return 'Watch your rough cut, then tick the box to say it\'s yours.';
     }
     return '';
   }
@@ -869,11 +872,11 @@
     var o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.15);
     g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25); o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.3); nodes.push(o);
   }
-  function playMusic(id, btn) {
-    stopAudio();
+  function playMusic(id, btn, bg) {
+    if (!bg) stopAudio();
     try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { return; }
     var ctx = AC, out = ctx.createGain(), lp = ctx.createBiquadFilter(), nodes = [], t0 = ctx.currentTime + 0.05;
-    lp.type = 'lowpass'; lp.frequency.value = id === 'retro' ? 2400 : 3200; out.gain.value = 0.35; out.connect(lp); lp.connect(ctx.destination);
+    lp.type = 'lowpass'; lp.frequency.value = id === 'retro' ? 2400 : 3200; out.gain.value = bg ? 0.14 : 0.35; out.connect(lp); lp.connect(ctx.destination);
     var C = [[261.6, 329.6, 392], [196, 246.9, 293.7], [220, 261.6, 329.6], [174.6, 220, 261.6]]; // I V vi IV
     var bpm = { acoustic: 96, pop: 118, cinematic: 70, piano: 72, retro: 112, country: 104 }[id] || 96, beat = 60 / bpm;
     for (var bar = 0; bar < 4; bar++) {
@@ -886,6 +889,7 @@
       if (id === 'country') for (var c2 = 0; c2 < 4; c2++) { note(ctx, out, c2 % 2 ? ch[2] / 2 : ch[0] / 2, tb + c2 * beat, 0.4, 'triangle', 0.35, 0.005, nodes); ch.forEach(function (f) { note(ctx, out, f, tb + c2 * beat + beat / 2, 0.2, 'triangle', 0.12, 0.005, nodes); }); }
     }
     if (btn) btn.classList.add('playing');
+    if (bg) return { nodes: nodes, len: beat * 16 };
     playing = { nodes: nodes, t: setTimeout(stopAudio, beat * 16 * 1000 + 600) };
   }
   function playVoice(v, btn) {
@@ -1516,6 +1520,105 @@
     });
   }
 
+  // ---------- rough cut: watch the whole spot before paying ----------
+  // Their clips play in script order; AI scenes show as approved key frames (stills with gentle movement);
+  // the end card shows their logo and call to action. Narration and music play over it.
+  function kfStore() { var c = concept(); if (!c) return {}; S.keyframes = S.keyframes || {}; return S.keyframes[c[0]] = S.keyframes[c[0]] || {}; }
+  function kfRedosLeft() { return Math.max(0, (CFG.keyframeRedos || 3) - (S.kfRedos || 0)); }
+  function makeKeyframe(r, note) {
+    var c = concept(); if (!c || !CFG.keyframeEndpoint) return Promise.resolve(false);
+    UI.kfBusy = UI.kfBusy || {}; UI.kfBusy[r.i] = true; render();
+    var inp = aiInputs(); inp.tone = tone();
+    return fetch(CFG.keyframeEndpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ shot: r.title, note: note || '', aspect: primaryVert() ? '9:16' : '16:9', concept: { title: c[0], logline: c[1] }, inputs: inp }) })
+      .then(function (x) { return x.json().then(function (d) { if (!x.ok) throw new Error(d && d.error || 'http'); return d; }); })
+      .then(function (d) { kfStore()[r.i] = d.url; UI.kfBusy[r.i] = false; save(); render(); return true; })
+      .catch(function (e) { UI.kfBusy[r.i] = false; UI.kfOff = /not_configured/.test(String(e && e.message)); render(); if (!UI.kfOff) toast('Couldn\'t make that AI scene just now. Try again.', '!'); return false; });
+  }
+  function makeMissingKeyframes() {
+    if (UI.kfOff || !CFG.keyframeEndpoint) return;
+    var kf = kfStore(), todo = shotPlan().filter(function (r) { return r.by === 'ai' && !kf[r.i] && !(UI.kfBusy || {})[r.i] && !(S.pkg === 'screentest'); });
+    UI.kfBusy = UI.kfBusy || {}; todo.forEach(function (r) { UI.kfBusy[r.i] = true; });
+    todo.reduce(function (p, r) { return p.then(function () { return UI.kfOff ? false : makeKeyframe(r); }); }, Promise.resolve());
+  }
+  function rcSegments() {
+    var plan = shotPlan(), n = plan.length || 1, each = Math.round(30 / n * 10) / 10;
+    return plan.map(function (r) { return { r: r, d: r.by === 'card' ? Math.max(3, each) : each }; });
+  }
+  function rcFrame(seg, live) {
+    var r = seg.r, kf = kfStore();
+    if (r.by === 'card') {
+      var bg = (S.colors && S.colors[0]) || '#1B1A16';
+      return '<div class="rc-card" style="background:' + esc(bg) + '">' + (logoUrl() ? '<img src="' + logoUrl() + '" alt="">' : '<b>' + esc(biz()) + '</b>') + '<span>' + esc(ctaLine()) + '</span></div>';
+    }
+    if (r.by === 'ai') {
+      if (kf[r.i]) return '<img class="rc-img' + (live ? ' kb' : '') + '" src="' + esc(kf[r.i]) + '" alt=""><span class="rc-tag">AI SCENE</span>';
+      return '<div class="rc-ph"><span class="rc-tag">AI SCENE</span><span>' + esc(r.title) + '</span></div>';
+    }
+    var m = media.shots[r.i];
+    if (m && m.kind === 'video' && live) return '<video class="rc-vid" muted playsinline autoplay src="' + URL.createObjectURL(m.file) + '"></video>';
+    if (m && m.thumb) return '<img class="rc-img' + (live ? ' kb' : '') + '" src="' + m.thumb + '" alt="">';
+    if (m) return '<div class="rc-ph"><span>▶ Your shot</span><span>' + esc(r.title) + '</span></div>';
+    return '<div class="rc-ph"><span class="rc-tag">NOT FILMED YET</span><span>' + esc(r.title) + '</span></div>';
+  }
+  var RC = null;
+  function rcStop() {
+    if (!RC) return;
+    RC.timers.forEach(clearTimeout); if (RC.music) RC.music.nodes.forEach(function (n) { try { n.stop(); } catch (e) {} });
+    if (RC.jingle) { RC.jingle.pause(); } if (window.speechSynthesis) window.speechSynthesis.cancel();
+    RC = null; var b = document.getElementById('rcPlay'); if (b) b.textContent = '▶ Play my rough cut';
+  }
+  function rcPlay() {
+    if (RC) return rcStop();
+    var stage = document.getElementById('rcStage'); if (!stage) return;
+    var segs = rcSegments(), t = 0; RC = { timers: [] };
+    document.getElementById('rcPlay').textContent = '■ Stop';
+    segs.forEach(function (sg, k) {
+      RC.timers.push(setTimeout(function () { if (!RC) return; stage.innerHTML = rcFrame(sg, true); stage.style.setProperty('--kb', sg.d + 's'); var cap = document.getElementById('rcCap'); if (cap) cap.textContent = (k + 1) + ' of ' + segs.length; }, t * 1000));
+      t += sg.d;
+    });
+    RC.timers.push(setTimeout(function () { rcStop(); S.rcWatched = true; save(); render(); }, t * 1000 + 300));
+    // music: their jingle, or the picked track looped quietly
+    if (S.music === 'jingle' && media.jingle) { RC.jingle = new Audio(URL.createObjectURL(media.jingle)); RC.jingle.volume = 0.35; RC.jingle.play().catch(function () {}); }
+    else if (S.music) {
+      try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) {}
+      var loop = function () { if (!RC) return; var m = playMusic(S.music, null, true); if (!m) return; RC.music = m; RC.timers.push(setTimeout(loop, m.len * 1000)); };
+      loop();
+    }
+    // narration (rough voice; the finished spot uses the narrator you picked)
+    if (window.speechSynthesis) {
+      var u = new SpeechSynthesisUtterance(spoken(scriptText()) || ctaLine()), v = VOICES.filter(function (x) { return x[0] === S.voice; })[0];
+      var vs = window.speechSynthesis.getVoices().filter(function (x) { return /^en(-|_)US/i.test(x.lang); });
+      if (v && vs.length) { u.voice = vs[{ warm: 0, deep: 1, bright: 2, southern: 3 }[v[0]] % vs.length]; u.pitch = v[3]; u.rate = v[4]; }
+      RC.timers.push(setTimeout(function () { if (RC) window.speechSynthesis.speak(u); }, 400));
+    }
+  }
+  screens.roughcut = function () {
+    var segs = rcSegments(), kf = kfStore(), ai = shotPlan().filter(function (r) { return r.by === 'ai'; }), basic = S.pkg === 'screentest';
+    var missingFilm = shotPlan().filter(function (r) { return r.by === 'film' && !media.shots[r.i]; }).length;
+    if (!basic) setTimeout(makeMissingKeyframes, 0);
+    var aiList = !ai.length || basic ? '' : '<div class="card"><span class="label">YOUR AI SCENES</span>' +
+      (UI.kfOff ? '<p class="small" style="margin:0">AI scene pictures aren\'t switched on yet, so these show as placeholders.</p>' : '') +
+      ai.map(function (r) {
+        var busy = (UI.kfBusy || {})[r.i];
+        return '<div class="kf-row"><div class="kf-thumb' + (primaryVert() ? ' vert' : '') + '">' + (kf[r.i] ? '<img src="' + esc(kf[r.i]) + '" alt="">' : '<span>' + (busy ? 'Making…' : 'AI') + '</span>') + '</div>' +
+          '<div class="kf-body"><b>' + esc(r.title) + '</b>' + (busy ? '<span class="small">Making this scene…</span>' :
+          kf[r.i] && !UI.kfOff ? (UI.kfNote === r.i
+            ? '<label class="field">What should change?<input type="text" data-in="kfNoteText" value="' + esc(S.kfNoteText || '') + '" placeholder="e.g. make it sunset, bigger hen"></label><div class="row" style="justify-content:flex-start;gap:12px"><button class="pick-btn" data-a="kfRedo" data-v="' + r.i + '">Redo this scene</button><button class="link" data-a="kfNoteClose">Cancel</button></div>'
+            : (kfRedosLeft() ? '<button class="link" style="padding:0;text-align:left" data-a="kfNoteOpen" data-v="' + r.i + '">Change this scene (' + kfRedosLeft() + ' left)</button>' : '<span class="small">No scene changes left before checkout. You get more after.</span>'))
+          : '') + '</div></div>';
+      }).join('') + '<p class="small" style="margin:0">AI scenes are shown as stills. In your finished spot they move, starting from the exact picture you see here.</p></div>';
+    return '<section class="' + cls() + '">' + top(routeChip()) + stage('post', postIds().indexOf('roughcut')) +
+      head('Your rough cut', 'Watch your whole spot before you pay. Your shots, your AI scenes, your end card, with your music and a rough read of your script.') +
+      '<div class="rc-wrap' + (primaryVert() ? ' vert' : '') + '"><div class="rc-stage" id="rcStage">' + rcFrame(segs[0] || { r: { by: 'card' } }, false) + '</div><span class="rc-cap" id="rcCap"></span></div>' +
+      '<button class="btn" id="rcPlay" data-a="rcPlay">▶ Play my rough cut</button>' +
+      (missingFilm ? '<p class="small" style="margin:0">' + missingFilm + ' shot' + (missingFilm > 1 ? 's aren\'t' : ' isn\'t') + ' filmed yet. <button class="link" style="padding:0" data-a="jump" data-v="locations">Film ' + (missingFilm > 1 ? 'them' : 'it') + '</button></p>' : '') +
+      '<p class="small" style="margin:0">The voice here is your phone reading the script. Your finished spot uses the narrator you picked, mixed properly with your music.</p>' +
+      aiList +
+      '<div class="card strong"><label class="check"><input type="checkbox" data-check="rcApproved"' + (S.rcApproved ? ' checked' : '') + '><span><b>This is my spot.</b> I\'ve watched my rough cut and I\'m happy with my story, shots and choices.</span></label>' +
+        '<p class="small" style="margin:0">You can still change anything before checkout. Go back to any step from the bar at the top.</p></div>' +
+      '</section>' + foot('NEXT', 'Checkout', 'That\'s a wrap');
+  };
   screens.pay = function () {
     if (S.order) return screens.final();
     var p = pkg(), tot = orderTotal(), inst = p.installment ? Math.round(tot / 4 * 100) / 100 : null, amt = S.payPlan === 'split' && inst ? money(inst) + ' today' : money(tot);
@@ -1692,6 +1795,13 @@
       case 'addColor': S.colors.push('#888888'); save(); return render();
       case 'roll': return roll(+v);
       case 'choose': S[f] = v; save(); return render();
+      case 'rcPlay': return rcPlay();
+      case 'kfNoteOpen': UI.kfNote = +v; S.kfNoteText = ''; return render();
+      case 'kfNoteClose': UI.kfNote = null; return render();
+      case 'kfRedo':
+        if (!kfRedosLeft()) return toast('No scene changes left before checkout.', '!');
+        var rr = shotPlan().filter(function (x) { return x.i === +v; })[0]; if (!rr) return;
+        S.kfRedos = (S.kfRedos || 0) + 1; UI.kfNote = null; save(); return makeKeyframe(rr, S.kfNoteText || '');
       case 'playMusic': if (t.classList.contains('playing')) return stopAudio(); return playMusic(v, t);
       case 'playVoice': if (t.classList.contains('playing')) return stopAudio(); return playVoice(VOICES.filter(function (x) { return x[0] === v; })[0], t);
       case 'recordVoice': return recordVoice();

@@ -9,6 +9,9 @@ window.MTA_CONFIG = {
 
   // Storyboard sketches (Google image model). Needs GEMINI_API_KEY in mta-secret.php.
   storyboardEndpoint: 'api/storyboard.php',
+  // AI scene key frames for the rough cut (same Gemini key as storyboards), and how many scene changes before checkout.
+  keyframeEndpoint: 'api/keyframe.php',
+  keyframeRedos: 3,
   // Records created spots so the AI never writes the same idea for another business in that market.
   claimEndpoint: 'api/claim.php',
   // Saves progress under an emailed link and emails scripts and storyboards.

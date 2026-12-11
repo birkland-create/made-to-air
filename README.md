@@ -77,3 +77,12 @@ That's it. `api/write.php` finds the key there, builds the prompts on the server
   survive a refresh but are never uploaded. Saved progress on the server holds answers and scripts only.
 - `admin.php`: private orders page (view only). Set `define('MTA_ADMIN_PASS', 'a long password');`
   in `mta-secret.php`, then open `/admin.php`.
+
+## Rough cut (before checkout)
+- New last step of post-production: guests watch their whole spot before paying: their clips in script order,
+  AI scenes as key frames (stills with slow movement), the end card with logo and call to action, their music
+  (or jingle) and a rough phone read of the script. They tick "This is my spot" to continue.
+- `api/keyframe.php` makes each AI scene's key frame with Gemini (same GEMINI_API_KEY), 16:9 or 9:16.
+  After checkout that frame becomes the starting frame of the AI video clip.
+- Scene changes before checkout: `keyframeRedos` in config.js (default 3). Without the Gemini key the
+  AI scenes show as placeholders.
