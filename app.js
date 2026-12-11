@@ -157,13 +157,43 @@
     clearTimeout(remoteT);
     remoteT = setTimeout(function () { savePost({ action: 'save', token: S.saveToken, state: S }).catch(function () {}); }, 3000);
   }
+  // ---------- footage upload ----------
+  // Files go up once the guest has saved (has a link code). Anything captured before that waits, then goes up after saving.
+  function upFile(slot, file) {
+    if (!file || !CFG.uploadEndpoint || !window.FormData) return;
+    media.pending = media.pending || {}; media.pending[slot] = file;
+    S.up = S.up || {}; S.up[slot] = S.saveToken ? 'busy' : 'wait'; save();
+    if (S.saveToken) sendUp(slot, 0);
+  }
+  function flushUps() { Object.keys(media.pending || {}).forEach(function (k) { S.up[k] = 'busy'; sendUp(k, 0); }); save(); render(); }
+  function sendUp(slot, tries) {
+    var file = media.pending[slot]; if (!file) return;
+    var fd = new FormData(), nm = file.name || (slot + '.' + (/mp4/.test(file.type) ? 'mp4' : /webm/.test(file.type) ? 'webm' : /audio/.test(file.type) ? 'm4a' : 'mov'));
+    fd.append('token', S.saveToken); fd.append('slot', slot); fd.append('file', file, nm);
+    fetch(CFG.uploadEndpoint, { method: 'POST', body: fd }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function () {
+      if (media.pending[slot] === file) delete media.pending[slot];
+      S.up[slot] = 'ok'; save(); if (S.step === 'locations') render();
+    }).catch(function () {
+      if (tries < 2) return setTimeout(function () { sendUp(slot, tries + 1); }, 4000 * (tries + 1));
+      S.up[slot] = 'err'; save(); if (S.step === 'locations') render();
+    });
+  }
+  function upStatus() {
+    var u = S.up || {}, ks = Object.keys(u), busy = ks.filter(function (k) { return u[k] === 'busy'; }).length,
+      err = ks.filter(function (k) { return u[k] === 'err'; }).length, wait = ks.filter(function (k) { return u[k] === 'wait'; }).length;
+    if (!ks.length) return '';
+    if (err) return '<span class="timing over">' + err + ' file' + (err > 1 ? 's' : '') + ' didn\'t upload. <button class="link" data-a="retryUps">Try again</button></span>';
+    if (busy) return '<span class="small">Uploading ' + busy + ' file' + (busy > 1 ? 's' : '') + '… keep this page open.</span>';
+    if (wait) return '<span class="small">Save your progress below and we\'ll upload your footage.</span>';
+    return '<span class="small" style="color:#2C7A47">All your footage is safely uploaded ✓</span>';
+  }
   function validEmail(e) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e || '').trim()); }
   function startSave(quiet) {
     if (!CFG.saveEndpoint || S.saveToken || UI.saving) return Promise.resolve(!!S.saveToken);
     if (!validEmail(S.email)) { if (!quiet) toast('Add your email so we know where to send it.', '!'); return Promise.resolve(false); }
     UI.saving = true; if (!quiet) render();
     return savePost({ action: 'save', email: S.email.trim(), state: S }).then(function (d) {
-      UI.saving = false; S.saveToken = d.token; save(); render();
+      UI.saving = false; S.saveToken = d.token; save(); render(); flushUps();
       if (!quiet) toast('Saved. Check your email for your link.');
       var c = concept(); if (c && S.aiScripts && S.aiScripts[c[0]]) mailScripts(c);
       return true;
@@ -186,8 +216,10 @@
     mailOnce('b|' + c[0] + '|' + url, 'board', 'Your storyboard for "' + c[0] + '" is sketched.\n\nSee all six frames:\n' + abs + '\n\n' +
       (S.board || []).map(function (f, i) { return (i + 1) + '. ' + f.a + (f.v ? '\n   "' + f.v + '"' : ''); }).join('\n'));
   }
-  function saveCard() {
+  function saveCard(forFootage) {
     if (!CFG.saveEndpoint) return '';
+    if (forFootage && !S.saveToken) return '<div class="card save-card"><span class="label">SAVE YOUR FOOTAGE</span><b>Add your email so your clips are uploaded safely.</b><span class="small">If your phone refreshes or you switch devices, nothing is lost. We\'ll email you a link to pick up where you left off.</span><label class="field">Your email<input type="email" data-in="email" value="' + esc(S.email) + '" placeholder="you@yourbusiness.com" autocomplete="email" inputmode="email"></label><button class="btn" data-a="saveProgress"' + (UI.saving ? ' disabled' : '') + '>' + (UI.saving ? 'Saving…' : 'Save my footage') + '</button></div>';
+    if (forFootage) return '';
     if (S.saveToken) return '<div class="card save-card done"><span class="label">SAVED ✓</span><span class="small">We\'ll email your scripts to <b>' + esc(S.email) + '</b> as soon as they\'re written, and your storyboard when it\'s sketched. Your link picks up right where you left off, on any device.</span></div>';
     return '<div class="card save-card"><span class="label">WHILE YOU WAIT · SAVE YOUR PROGRESS</span><b>We\'ll email you your scripts and storyboard when they\'re in.</b>' +
       '<span class="small">Plus a link to pick up right where you left off, on any phone or computer.</span>' +
@@ -1286,7 +1318,7 @@
     return '<section class="' + cls() + '">' + top(routeChip()) + phaseBanner(['GREENLIT ✓', 'Story and storyboard approved.']) + stage('prod', 0) +
       head('Film your shots', 'Everything to film is on this page, written from your script. You film ' + shotsNeeded() + ' short shots, about 5 seconds each, ' + { vert: 'phone upright for social', both: primaryVert() ? 'first upright for social, then sideways for TV' : 'first sideways for TV, then upright for social', land: 'phone sideways' }[orient()] + '. We clean them up: steadier, sharper and color-matched.') +
       '<div class="note"><span aria-hidden="true">✦</span><span><b>Don\'t have everything exactly as scripted?</b> That\'s normal. These shots are a guide, not a test. Film what you have, use the backup ideas under each shot, and we\'ll make it work.</span></div>' +
-      '<div class="shotlist"><span class="label">' + shotsFilmed() + ' OF ' + shotsNeeded() + ' SHOTS FILMED</span>' + upsell + rows + '</div>' +
+      saveCard(true) + '<div class="shotlist"><span class="label">' + shotsFilmed() + ' OF ' + shotsNeeded() + ' SHOTS FILMED</span>' + upStatus() + upsell + rows + '</div>' +
       '<div class="card"><span class="label">EXTRA FOOTAGE · OPTIONAL</span><label class="drop">' + (S.extras ? S.extras + ' added · add more' : '+ Add more photos or clips') + '<input type="file" accept="image/*,video/*" multiple data-file="extra"></label></div>' +
       (media.warn ? warnBox('', media.warn) : '') +
       linesSection() +
@@ -1521,7 +1553,7 @@
         return '<div class="confirm-row"><label class="check"><input type="checkbox" data-confirm="' + i[0] + '"' + (S.confirm[i[0]] ? ' checked' : '') + '><span><b>' + esc(i[1]) + '</b><br><span class="small">' + esc(i[2]) + '</span></span></label><button class="link" data-a="jump" data-v="' + i[3] + '">Edit</button></div>';
       }).join('') + '</div>' +
       '<div class="card"><span class="label">HOW REVISIONS WORK</span>' +
-        [['First cut', 'Same day, usually within a few hours. We\'ll email you the moment it\'s ready.'], ['Your ' + rounds(), 'Pin notes on the timeline. Batch them so each round counts. That\'s your total, so make them count.'], ['Small tweaks are free', 'Text, a music swap or logo size don\'t use a round.']]
+        [['First cut', 'We\'ll email you the moment it\'s ready.'], ['Your ' + rounds(), 'Pin notes on the timeline. Batch them so each round counts. That\'s your total, so make them count.'], ['Small tweaks are free', 'Text, a music swap or logo size don\'t use a round.']]
           .map(function (s, i) { return '<div class="tl"><span class="n">' + (i + 1) + '</span><span><b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span></span></div>'; }).join('') + '</div>' +
       '<div class="exclusive"><span aria-hidden="true">★</span><span>When you generate, "' + esc(c[0]) + '" is yours in ' + esc(marketName()) + '. Nobody else there will get an ad built on the same idea.</span></div>' +
       '<button class="btn big" data-a="generate"' + (allOk ? '' : ' disabled') + '>Generate my spot</button>' +
@@ -1531,8 +1563,8 @@
   screens.done = function () {
     var o = S.order || {};
     return '<section class="' + cls() + '">' + top(o.id ? 'ORDER ' + o.id : 'IN PRODUCTION', true) + poster(true) +
-      head('Your spot is in production.', 'Your story, your footage and your voice are with our edit team now. Here\'s what happens next.') +
-      '<div class="card">' + [['First cut', 'Same day, usually within a few hours. We\'ll email you the moment it\'s ready.'], ['Your notes', 'You have ' + rounds() + '. Batch your notes to make each one count.'], ['Final files', 'Download, send to your station or ad rep, or post to social.']]
+      head('Your spot is in production.', 'Your story, your footage and your voice are being turned into your spot right now. Here\'s what happens next.') +
+      '<div class="card">' + [['First cut', 'We\'ll email you the moment it\'s ready.'], ['Your notes', 'You have ' + rounds() + '. Batch your notes to make each one count.'], ['Final files', 'Download, send to your station or ad rep, or post to social.']]
         .map(function (s, i) { return '<div class="tl"><span class="n"' + (i ? ' style="background:#E5DECF"' : '') + '>' + (i + 1) + '</span><span><b>' + s[0] + '</b><span>' + esc(s[1]) + '</span></span></div>'; }).join('') + '</div>' +
       '<p class="small" style="margin:0">Finished spots stay in your library for 12 months. Working files are deleted after 90 days.</p>' +
       '<button class="btn ghost" data-a="reset">Make another spot</button></section>';
@@ -1615,6 +1647,7 @@
       case 'filmLine': return filmLine(+v);
       case 'tease': UI.switchOpen = false; return openTease();
       case 'saveProgress': return startSave(false);
+      case 'retryUps': Object.keys(S.up || {}).forEach(function (k) { if (S.up[k] === 'err' && media.pending && media.pending[k]) { S.up[k] = 'busy'; sendUp(k, 0); } }); save(); return render();
       case 'writeScripts':
         var wc = concept(); if (!wc) return;
         S.scriptsAsked = wc[0]; save();
@@ -1675,7 +1708,7 @@
   function roll(i) {
     var s = scenes()[i];
     openRecorder({ kind: 'video', title: 'SCENE ' + (i + 1) + ' · ' + s[0].toUpperCase(), direction: s[2], line: s[3], est: s[4], tip: 'Check behind you: tidy and well lit. Your sign or shop is perfect.', max: s[4] * 2 + 4,
-      onKeep: function (blob, d) { media.takes[i] = blob; S.takes[i] = d || true; save(); render(); if (scenes().every(function (x, k) { return S.takes[k]; })) toast('All your scenes are in the can.'); } });
+      onKeep: function (blob, d) { upFile('line-' + i, blob); media.takes[i] = blob; S.takes[i] = d || true; save(); render(); if (scenes().every(function (x, k) { return S.takes[k]; })) toast('All your scenes are in the can.'); } });
   }
   function openTease() {
     var el = document.createElement('div'); el.className = 'wrap-ov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true');
@@ -1709,8 +1742,8 @@
       if (isVideo(file) && res.d && res.d < 3 && !file._ok) return askShort('This clip is only ' + res.d + ' second' + (res.d === 1 ? '' : 's') + ' long. We need about 5 seconds to work with. Did you get enough?',
         function () { file._ok = true; keepShotFile(i, file, second); }, function () { filmShot(+i, second); });
       var item = { kind: isVideo(file) ? 'video' : 'photo', file: file };
-      if (second) { media.shotsV = media.shotsV || {}; media.shotsV[i] = item; S.shotsDoneV = S.shotsDoneV || {}; S.shotsDoneV[i] = true; save(); render(); return toast('Social version added.'); }
-      media.shots[i] = item; S.shotsDone[i] = true; S.shotNotes[i] = res.note || '';
+      if (second) { upFile('shotv-' + i, file); media.shotsV = media.shotsV || {}; media.shotsV[i] = item; S.shotsDoneV = S.shotsDoneV || {}; S.shotsDoneV[i] = true; save(); render(); return toast('Social version added.'); }
+      upFile('shot-' + i, file); media.shots[i] = item; S.shotsDone[i] = true; S.shotNotes[i] = res.note || '';
       if (item.kind === 'photo') thumb(file, 240, function (u) { item.thumb = u; if (S.step === 'locations') render(); });
       save(); render();
       if (bothFams() && S.secondMode !== 'crop' && !(S.shotsDoneV || {})[i]) return socialPrompt(+i);
@@ -1777,12 +1810,12 @@
       if (!res.ok) return toast(res.msg, '!');
       if (res.d && s && res.d < Math.max(2, s[4] * 0.6) && !file._ok) return askShort('This take is ' + res.d + ' second' + (res.d === 1 ? '' : 's') + '. Your line takes about ' + s[4] + '. Did you get all of it?',
         function () { file._ok = true; keepTake(i, file); }, function () { filmLine(i); });
-      media.takes[i] = file; S.takes[i] = res.d || true; save(); render(); toast('Line captured.');
+      upFile('line-' + i, file); media.takes[i] = file; S.takes[i] = res.d || true; save(); render(); toast('Line captured.');
     });
   }
   function guidedShot(i, r, k, fsz, vert, second) {
     openRecorder({ kind: 'video', shot: true, vert: !!vert, cam: 'environment', frame: fsz, guide: SIZE_GUIDE[fsz], title: (second ? 'SOCIAL · ' : '') + 'SHOT ' + (k + 1) + (r.size ? ' · ' + r.size : ''), direction: (r.size || 'Your shot') + ' · ' + (vert ? 'phone upright' : 'phone sideways'), line: r.title, est: 5, tip: r.how || 'Hold still and let the action happen.', max: 6,
-      onKeep: function (blob, d, note) { if (second) { blob._ok = true; return keepShotFile(String(i), blob, true); } media.shots[i] = { kind: 'video', file: blob }; S.shotsDone[i] = true; if (UI.shotErr) UI.shotErr[i] = ''; if (!S.shotNotes) S.shotNotes = {}; S.shotNotes[i] = note || ''; media.warn = ''; save(); render(); } });
+      onKeep: function (blob, d, note) { if (second) { blob._ok = true; return keepShotFile(String(i), blob, true); } upFile('shot-' + i, blob); media.shots[i] = { kind: 'video', file: blob }; S.shotsDone[i] = true; if (UI.shotErr) UI.shotErr[i] = ''; if (!S.shotNotes) S.shotNotes = {}; S.shotNotes[i] = note || ''; media.warn = ''; save(); render(); } });
   }
   function recordVoice() {
     var line = spoken(scriptText()) || (S.board || []).map(function (f) { return f.v; }).join(' '), est = secs(line);
@@ -1851,8 +1884,8 @@
     if (!t.hasAttribute('data-file') || !t.files || !t.files.length) return;
     var kind = t.getAttribute('data-file'), file = t.files[0];
     media.warn = '';
-    if (kind === 'jingle') { media.jingle = file; S.jingleName = (file.name || 'Your jingle').slice(0, 60); S.music = 'jingle'; t.value = ''; save(); render(); return toast('Jingle added. We\'ll use it as your music.'); }
-    if (kind === 'logo') { S.logoDone = true; thumb(file, 160, function (url) { media.logo = url; S.logoThumb = url; save(); render(); }); }
+    if (kind === 'jingle') { upFile('jingle', file); media.jingle = file; S.jingleName = (file.name || 'Your jingle').slice(0, 60); S.music = 'jingle'; t.value = ''; save(); render(); return toast('Jingle added. We\'ll use it as your music.'); }
+    if (kind === 'logo') { upFile('logo', file); S.logoDone = true; thumb(file, 160, function (url) { media.logo = url; S.logoThumb = url; save(); render(); }); }
     if (kind === 'shot') { var i = t.getAttribute('data-i'); t.value = ''; return keepShotFile(i, file); }
     if (kind === 'extra') {
       var files = Array.prototype.slice.call(t.files, 0, 20), left = files.length, longOnes = 0;

@@ -13,6 +13,8 @@ window.MTA_CONFIG = {
   claimEndpoint: 'api/claim.php',
   // Saves progress under an emailed link and emails scripts and storyboards.
   saveEndpoint: 'api/save.php',
+  // Uploads shots, on-camera lines, logo and jingle once the guest has saved.
+  uploadEndpoint: 'api/upload.php',
 
   // Add-on prices (dollars). Every package makes the spot for TV or for social; the other one is an add-on.
   otherFormatPrice: 49,
