@@ -72,8 +72,8 @@ That's it. `api/write.php` finds the key there, builds the prompts on the server
   Use a mailbox on your own domain, or mail may land in spam. For launch, a mail service (Postmark, Resend) is more reliable.
 - Filmed clips and the logo image are not uploaded yet; they stay on the guest's device for now.
 
-## Footage uploads and orders page
-- `api/upload.php`: once a guest saves (email), their shots, on-camera lines, logo and jingle upload to
-  `mta-uploads/<code>/` (one folder above `public_html`). Anything filmed before saving uploads right after.
-- `admin.php`: private orders page (view only; spots are not held for review). Set
-  `define('MTA_ADMIN_PASS', 'a long password');` in `mta-secret.php`, then open `/admin.php`.
+## Footage stays on the guest's device
+- Shots, on-camera lines, logo and jingle are stored only in the guest's browser (IndexedDB), so they
+  survive a refresh but are never uploaded. Saved progress on the server holds answers and scripts only.
+- `admin.php`: private orders page (view only). Set `define('MTA_ADMIN_PASS', 'a long password');`
+  in `mta-secret.php`, then open `/admin.php`.

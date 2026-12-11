@@ -157,35 +157,39 @@
     clearTimeout(remoteT);
     remoteT = setTimeout(function () { savePost({ action: 'save', token: S.saveToken, state: S }).catch(function () {}); }, 3000);
   }
-  // ---------- footage upload ----------
-  // Files go up once the guest has saved (has a link code). Anything captured before that waits, then goes up after saving.
-  function upFile(slot, file) {
-    if (!file || !CFG.uploadEndpoint || !window.FormData) return;
-    media.pending = media.pending || {}; media.pending[slot] = file;
-    S.up = S.up || {}; S.up[slot] = S.saveToken ? 'busy' : 'wait'; save();
-    if (S.saveToken) sendUp(slot, 0);
-  }
-  function flushUps() { Object.keys(media.pending || {}).forEach(function (k) { S.up[k] = 'busy'; sendUp(k, 0); }); save(); render(); }
-  function sendUp(slot, tries) {
-    var file = media.pending[slot]; if (!file) return;
-    var fd = new FormData(), nm = file.name || (slot + '.' + (/mp4/.test(file.type) ? 'mp4' : /webm/.test(file.type) ? 'webm' : /audio/.test(file.type) ? 'm4a' : 'mov'));
-    fd.append('token', S.saveToken); fd.append('slot', slot); fd.append('file', file, nm);
-    fetch(CFG.uploadEndpoint, { method: 'POST', body: fd }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function () {
-      if (media.pending[slot] === file) delete media.pending[slot];
-      S.up[slot] = 'ok'; save(); if (S.step === 'locations') render();
-    }).catch(function () {
-      if (tries < 2) return setTimeout(function () { sendUp(slot, tries + 1); }, 4000 * (tries + 1));
-      S.up[slot] = 'err'; save(); if (S.step === 'locations') render();
+  // ---------- footage stays on the device ----------
+  // Clips, takes, logo and jingle never leave the guest's phone or computer. They're kept in the browser's own
+  // storage (IndexedDB) so a refresh doesn't lose them. Nothing is uploaded to us.
+  var IDB = null;
+  function idb() {
+    if (IDB) return IDB;
+    IDB = new Promise(function (ok, no) {
+      if (!window.indexedDB) return no(new Error('none'));
+      var r = indexedDB.open('mta-media', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('files'); };
+      r.onsuccess = function () { ok(r.result); }; r.onerror = function () { no(r.error); };
     });
+    return IDB;
   }
-  function upStatus() {
-    var u = S.up || {}, ks = Object.keys(u), busy = ks.filter(function (k) { return u[k] === 'busy'; }).length,
-      err = ks.filter(function (k) { return u[k] === 'err'; }).length, wait = ks.filter(function (k) { return u[k] === 'wait'; }).length;
-    if (!ks.length) return '';
-    if (err) return '<span class="timing over">' + err + ' file' + (err > 1 ? 's' : '') + ' didn\'t upload. <button class="link" data-a="retryUps">Try again</button></span>';
-    if (busy) return '<span class="small">Uploading ' + busy + ' file' + (busy > 1 ? 's' : '') + '… keep this page open.</span>';
-    if (wait) return '<span class="small">Save your progress below and we\'ll upload your footage.</span>';
-    return '<span class="small" style="color:#2C7A47">All your footage is safely uploaded ✓</span>';
+  function upFile(slot, file) {
+    if (!file) return;
+    idb().then(function (db) { var tx = db.transaction('files', 'readwrite'); tx.objectStore('files').put(file, slot); }).catch(function () {});
+  }
+  function clearLocalMedia() { idb().then(function (db) { db.transaction('files', 'readwrite').objectStore('files').clear(); }).catch(function () {}); }
+  function restoreMedia() {
+    idb().then(function (db) {
+      var st = db.transaction('files', 'readonly').objectStore('files'), req = st.openCursor();
+      req.onsuccess = function () {
+        var c = req.result; if (!c) return render();
+        var k = String(c.key), f = c.value, m = k.match(/^(shotv|shot|line)-(\d+)$/);
+        if (m && m[1] === 'shot') { var it = { kind: isVideo(f) ? 'video' : 'photo', file: f }; media.shots[m[2]] = it; if (it.kind === 'photo') thumb(f, 240, function (u) { it.thumb = u; render(); }); }
+        else if (m && m[1] === 'shotv') { media.shotsV = media.shotsV || {}; media.shotsV[m[2]] = { kind: isVideo(f) ? 'video' : 'photo', file: f }; }
+        else if (m && m[1] === 'line') media.takes[m[2]] = f;
+        else if (k === 'logo') thumb(f, 160, function (u) { media.logo = u; render(); });
+        else if (k === 'jingle') media.jingle = f;
+        c.continue();
+      };
+    }).catch(function () {});
   }
   function validEmail(e) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(e || '').trim()); }
   function startSave(quiet) {
@@ -193,7 +197,7 @@
     if (!validEmail(S.email)) { if (!quiet) toast('Add your email so we know where to send it.', '!'); return Promise.resolve(false); }
     UI.saving = true; if (!quiet) render();
     return savePost({ action: 'save', email: S.email.trim(), state: S }).then(function (d) {
-      UI.saving = false; S.saveToken = d.token; save(); render(); flushUps();
+      UI.saving = false; S.saveToken = d.token; save(); render();
       if (!quiet) toast('Saved. Check your email for your link.');
       var c = concept(); if (c && S.aiScripts && S.aiScripts[c[0]]) mailScripts(c);
       return true;
@@ -218,8 +222,7 @@
   }
   function saveCard(forFootage) {
     if (!CFG.saveEndpoint) return '';
-    if (forFootage && !S.saveToken) return '<div class="card save-card"><span class="label">SAVE YOUR FOOTAGE</span><b>Add your email so your clips are uploaded safely.</b><span class="small">If your phone refreshes or you switch devices, nothing is lost. We\'ll email you a link to pick up where you left off.</span><label class="field">Your email<input type="email" data-in="email" value="' + esc(S.email) + '" placeholder="you@yourbusiness.com" autocomplete="email" inputmode="email"></label><button class="btn" data-a="saveProgress"' + (UI.saving ? ' disabled' : '') + '>' + (UI.saving ? 'Saving…' : 'Save my footage') + '</button></div>';
-    if (forFootage) return '';
+    if (forFootage) return '<p class="small" style="margin:0">Your footage stays on this device. Nothing is uploaded to us.</p>';
     if (S.saveToken) return '<div class="card save-card done"><span class="label">SAVED ✓</span><span class="small">We\'ll email your scripts to <b>' + esc(S.email) + '</b> as soon as they\'re written, and your storyboard when it\'s sketched. Your link picks up right where you left off, on any device.</span></div>';
     return '<div class="card save-card"><span class="label">WHILE YOU WAIT · SAVE YOUR PROGRESS</span><b>We\'ll email you your scripts and storyboard when they\'re in.</b>' +
       '<span class="small">Plus a link to pick up right where you left off, on any phone or computer.</span>' +
@@ -1318,7 +1321,7 @@
     return '<section class="' + cls() + '">' + top(routeChip()) + phaseBanner(['GREENLIT ✓', 'Story and storyboard approved.']) + stage('prod', 0) +
       head('Film your shots', 'Everything to film is on this page, written from your script. You film ' + shotsNeeded() + ' short shots, about 5 seconds each, ' + { vert: 'phone upright for social', both: primaryVert() ? 'first upright for social, then sideways for TV' : 'first sideways for TV, then upright for social', land: 'phone sideways' }[orient()] + '. We clean them up: steadier, sharper and color-matched.') +
       '<div class="note"><span aria-hidden="true">✦</span><span><b>Don\'t have everything exactly as scripted?</b> That\'s normal. These shots are a guide, not a test. Film what you have, use the backup ideas under each shot, and we\'ll make it work.</span></div>' +
-      saveCard(true) + '<div class="shotlist"><span class="label">' + shotsFilmed() + ' OF ' + shotsNeeded() + ' SHOTS FILMED</span>' + upStatus() + upsell + rows + '</div>' +
+      saveCard(true) + '<div class="shotlist"><span class="label">' + shotsFilmed() + ' OF ' + shotsNeeded() + ' SHOTS FILMED</span>' + upsell + rows + '</div>' +
       '<div class="card"><span class="label">EXTRA FOOTAGE · OPTIONAL</span><label class="drop">' + (S.extras ? S.extras + ' added · add more' : '+ Add more photos or clips') + '<input type="file" accept="image/*,video/*" multiple data-file="extra"></label></div>' +
       (media.warn ? warnBox('', media.warn) : '') +
       linesSection() +
@@ -1647,7 +1650,6 @@
       case 'filmLine': return filmLine(+v);
       case 'tease': UI.switchOpen = false; return openTease();
       case 'saveProgress': return startSave(false);
-      case 'retryUps': Object.keys(S.up || {}).forEach(function (k) { if (S.up[k] === 'err' && media.pending && media.pending[k]) { S.up[k] = 'busy'; sendUp(k, 0); } }); save(); return render();
       case 'writeScripts':
         var wc = concept(); if (!wc) return;
         S.scriptsAsked = wc[0]; save();
@@ -1908,7 +1910,7 @@
   if (/[?&]reset=1/.test(window.location.search)) {
     var hasWork = !!(S.business || S.story !== -1 || S.idea || S.selected);
     try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
-    if (!hasWork || window.confirm('Start over? This clears your answers, stories and scripts.')) { try { localStorage.removeItem(KEY); } catch (e) {} S = blank(); }
+    if (!hasWork || window.confirm('Start over? This clears your answers, stories, scripts and footage.')) { try { localStorage.removeItem(KEY); } catch (e) {} S = blank(); clearLocalMedia(); }
   }
   window.addEventListener('error', function () {
     if (document.getElementById('oops')) return;
@@ -1922,6 +1924,7 @@
   if (/[?&]paid=1/.test(window.location.search) && S.order) { S.step = 'final'; save(); }
 
   render();
+  restoreMedia();
 
   // ?resume=<code> from the email: bring back saved progress, then tidy the address.
   var rm = window.location.search.match(/[?&]resume=([a-f0-9]{32})/);

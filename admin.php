@@ -82,9 +82,9 @@ a{color:#8A5A00}.card{background:#fff;border-radius:12px;padding:14px;margin:10p
 <h2>Concept</h2><div class="card"><b><?= h($key) ?></b></div>
 <h2>Script :30</h2><pre><?= h($sc) ?></pre><h2>Script :15</h2><pre><?= h($sc15) ?></pre>
 <?php if ($shots) { ?><h2>Shot plan</h2><div class="card"><?php foreach ($shots as $i => $f) echo ($i + 1) . '. [' . h(strtoupper($f['by'] ?? '')) . '] ' . h($f['shot'] ?? '') . '<br>'; ?></div><?php } ?>
-<h2>Uploaded files</h2><div class="card">
+<?php if (false) { ?><h2>Uploaded files</h2><div class="card">
 <?php $fs = glob("$ups/$one/*") ?: []; if (!$fs) echo '<span class="small">None yet.</span>';
 foreach ($fs as $p) { $fn = basename($p); echo '<a href="admin.php?t=' . h($one) . '&f=' . rawurlencode($fn) . '">' . h($fn) . '</a> <span class="small">' . round(filesize($p) / 1048576, 1) . ' MB · ' . date('M j g:ia', filemtime($p)) . '</span><br>'; } ?>
 </div>
-<p class="small">Missing files? Some may still be on the customer's phone if they filmed before saving. Their link: <?= h('https://' . $_SERVER['HTTP_HOST'] . '/?resume=' . $one) ?> (don't share it).</p>
+<?php } ?><p class="small">Footage stays on the customer's device. Their link: <?= h('https://' . $_SERVER['HTTP_HOST'] . '/?resume=' . $one) ?> (don't share it).</p>
 <?php } ?>
